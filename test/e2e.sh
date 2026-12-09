@@ -224,14 +224,14 @@ expect_out "Fantastic"
 
 input=$(right 3)
 run_at "http://api.test/send-fails?c=true" "a connection dropped while sending is tried again and named" 3
-expect_status 1
+expect_status 3
 expect_requests 2
 expect_err "SaMathAPI dropped the connection"
 case "$err" in *"could not reach"*) fail "blamed the server being down" ;; *) ok ;; esac
 
 input=$(right 3)
 run_at "http://api.test/peer-verify?c=true" "a peer certificate that fails verification is a certificate problem" 3
-expect_status 1
+expect_status 3
 expect_requests 1
 expect_err "certificate could not be checked"
 case "$err" in *"could not reach"*) fail "blamed the server" ;; *) ok ;; esac
@@ -245,39 +245,39 @@ case "$err" in *"could not reach"*) fail "blamed the server" ;; *) ok ;; esac
 
 input=$(right 3)
 run_at "http://api.test/down?c=true" "an unreachable server is one clear message" 3
-expect_status 1
+expect_status 3
 expect_requests 1
 expect_err "could not reach SaMathAPI at http://api.test/down?c=true. Is it running"
 expect_no_out "Fantastic"
 
 input=$(right 3)
 run_at "http://user:secret@api.test/down?c=true" "a user name and password are not shown" 3
-expect_status 1
+expect_status 3
 expect_err "could not reach SaMathAPI at http://api.test/down?c=true. Is it running"
 case "$err" in *secret*) fail "showed the password of the address" ;; *) ok ;; esac
 
 input=$(right 3)
 run_at "user:secret@api.test/down?next=http://x" "a scheme-less address loses its password too" 3
-expect_status 1
+expect_status 3
 expect_err "could not reach SaMathAPI at api.test/down?next=http://x. Is it running"
 case "$err" in *secret*) fail "showed the password of a scheme-less address" ;; *) ok ;; esac
 
 input=$(right 2)
 run_at "http://api.test/nul?c=true" "a reply with a NUL byte is not read past it" 2
-expect_status 1
+expect_status 4
 expect_err "answered, but not with questions"
 expect_no_out "Fantastic"
 
 input=$(right 3)
 run_at "http://api.test/garbage?c=true" "a reply that is not a question says so" 3
-expect_status 1
+expect_status 4
 expect_err "answered, but not with questions"
 expect_err "gen?c=true"
 case "$err" in *"could not reach"*) fail "said the server was not there" ;; *) ok ;; esac
 
 input=$(right 3)
 run_at "http://api.test/garbage" "with -w, a reply that is not a question asks for JSON, not c=true" -w 3
-expect_status 1
+expect_status 4
 expect_err "answered, but not with questions"
 expect_err "as JSON"
 expect_no_err "c=true"
@@ -307,14 +307,14 @@ expect_err "could not start curl"
 case "$err" in *"could not reach"*) fail "blamed the server" ;; *) ok ;; esac
 
 run_at "http://api.test/timeout?c=true" "a server that is too slow is said to be slow" 3
-expect_status 1
+expect_status 3
 expect_requests 2
 expect_err "did not answer in time"
 case "$err" in *"Is it running"*) fail "said the server was not there" ;; *) ok ;; esac
 
 input=$(right 3)
 run_at "http://api.test/broken?c=true" "a server that answers with an error says so" 3
-expect_status 1
+expect_status 4
 expect_requests 2
 expect_err "answered with an error"
 expect_err "It said: the server is broken"
@@ -322,7 +322,7 @@ case "$err" in *"could not reach"*) fail "said the server was not there" ;; *) o
 
 input=$(right 100)
 run_at "http://api.test/drops-out?c=true" "a server that goes down mid-run" 150
-expect_status 1
+expect_status 3
 expect_requests 2
 expect_out "SaMathAPI stopped answering after 100 of 150 questions."
 expect_out "100 of 100 right (100%)"
@@ -334,7 +334,7 @@ FAKE_IGNORE_COUNT=1
 export FAKE_IGNORE_COUNT
 run_at "http://api.test/drops-out?c=true" "the questions answered so far are kept" -p 4
 unset FAKE_IGNORE_COUNT
-expect_status 1
+expect_status 3
 expect_out "SaMathAPI stopped answering after 1 of 4 questions."
 expect_out "Task 1. 0+1"
 expect_out "0 of 1 right (0%)"
@@ -599,7 +599,7 @@ if [ "$(printf '%s\n' "$out" | grep '^Task')" != "$first" ]; then ok; else fail 
 for bad in -s -m -o -r -l -t; do
   input=
   run "$bad with no value is said to need one" 5 "$bad"
-  expect_status 1
+  expect_status 2
   expect_requests 0
   expect_err "\"$bad\" needs a value after it"
 done
@@ -608,7 +608,7 @@ for bad in "-s -1 5" "-s 4294967296 5" "-s many 5"; do
   input=
   # shellcheck disable=SC2086
   run "\"$bad\" is not a seed" $bad
-  expect_status 1
+  expect_status 2
   expect_requests 0
   expect_err "seed"
 done
@@ -735,7 +735,7 @@ for bad in "-m 9 5" "-m 10001 5" "-m big 5"; do
   input=
   # shellcheck disable=SC2086
   run "\"$bad\" is not a largest number" $bad
-  expect_status 1
+  expect_status 2
   expect_requests 0
   expect_err "largest number"
 done
@@ -744,7 +744,7 @@ for bad in "-o plus 5" "-o add,add 5" "-o add, 5"; do
   input=
   # shellcheck disable=SC2086
   run "\"$bad\" is not a list of operators" $bad
-  expect_status 1
+  expect_status 2
   expect_requests 0
   expect_err "Operators are some of"
 done
@@ -753,20 +753,20 @@ for bad in "-r 20-10 5" "-r 0-101 5" "-r 10 5" "-r a-b 5"; do
   input=
   # shellcheck disable=SC2086
   run "\"$bad\" is not an answer range" $bad
-  expect_status 1
+  expect_status 2
   expect_requests 0
   expect_err "answer range"
 done
 
 input=
 run "a range that starts above -m has no question" -m 20 -r 50-100 5
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err "Every answer from -r 50-100 is above the largest number, -m 20"
 
 input=
 run "a range that ends above -m has answers too big" -m 20 -r 15-30 5
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err "-m 20, so -r 15-30 cannot be asked for"
 
@@ -792,7 +792,7 @@ for bad in "-l 1 5" "-l 13 5" "-l hard 5"; do
   input=
   # shellcheck disable=SC2086
   run "\"$bad\" is not a length" $bad
-  expect_status 1
+  expect_status 2
   expect_requests 0
   expect_err "2 to 12 numbers"
 done
@@ -888,7 +888,7 @@ expect_status 0
 if [ "$out" = "$plain" ]; then ok; else fail "the printout changed: $out"; fi
 expect_no_out "Time is up"
 run_at "http://api.test/down?c=true" "a printout says when the server cannot be reached" -P 2
-expect_status 1
+expect_status 3
 expect_err "could not reach"
 expect_no_out "Wrong:"
 expect_no_out "Right:"
@@ -944,14 +944,14 @@ expect_no_out "$(printf '\033')"
 
 # Without -w a refusal is shown as the server sent it; with it, its message.
 run_at "http://api.test/jsonerr?c=true" "without -w a JSON refusal is shown as it came" 1
-expect_status 1
+expect_status 4
 expect_err 'It said: {"error":"Too many \"x\" \u001b"}'
 run_at "http://api.test/jsonerr?c=true" "with -w a JSON refusal shows its message" -w 1
-expect_status 1
+expect_status 4
 expect_err 'It said: Too many "x"'
 expect_no_err '{"error"'
 run_at "http://api.test/jsonnl?c=true" "with -w a JSON refusal ends its message at an escaped newline" -w 1
-expect_status 1
+expect_status 4
 expect_err 'It said: Too many'
 expect_no_err 'Too manyquestions'
 
@@ -964,7 +964,7 @@ expect_no_out "working"
 expect_no_out "working=true"
 
 run_at "http://api.test/drops-out?c=true" "a printout keeps the questions before a failure" -P 150
-expect_status 1
+expect_status 3
 expect_requests 2
 expect_out "100. 99+1"
 expect_out "99 C   100 D"
@@ -983,27 +983,27 @@ for bad in "-t 0 5" "-t 3601 5" "-t soon 5" "-T 0 5" "-T 3601 5" "-T soon 5"; do
   input=
   # shellcheck disable=SC2086
   run "\"$bad\" is not a time limit" $bad
-  expect_status 1
+  expect_status 2
   expect_requests 0
   expect_err "time limit"
 done
 
 input=
 run "an option that does not exist" -x 5
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err "do not know the option \"-x\""
 
 input=
 run "a bidi override in an unknown option is shown as a question mark" "--x$(printf '\342\200\256')"
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err 'do not know the option "--x?"'
 case "$err" in *"$(printf '\342\200\256')"*) fail "showed the bidi override" ;; *) ok ;; esac
 
 input=
 run "an Arabic letter mark in an unknown option is shown as a question mark" "--x$(printf '\330\234')"
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err 'do not know the option "--x?"'
 case "$err" in *"$(printf '\330\234')"*) fail "showed the Arabic letter mark" ;; *) ok ;; esac
@@ -1017,11 +1017,11 @@ run "help mentions the version" --help
 expect_out "--version"
 
 run "a misspelt long option names the one meant" --practise 5
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err "Did you mean --practice?"
 run "a flag given a value says it takes none" --practice=yes 5
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err "\"--practice=yes\" does not take a value"
 case "$err" in *"Did you mean"*) fail "suggested an option for a flag given a value" ;; *) ok ;; esac
@@ -1030,13 +1030,13 @@ case "$err" in *"Did you mean"*) fail "guessed at a short option" ;; *) ok ;; es
 if [ -z "$out" ]; then ok; else fail "said hello to a wrong command line"; fi
 
 run "two numbers of questions" 5 6
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err "\"6\" is a second one"
 
 input=
 run "no arguments is a mistake with a hint"
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err "provide me a number"
 expect_err "samath --help"
@@ -1045,14 +1045,14 @@ if [ -z "$out" ]; then ok; else fail "said hello to a wrong command line"; fi
 for bad in 0 -3 abc 2.5 ""; do
   input=
   run "\"$bad\" is not a number of questions" "$bad"
-  expect_status 1
+  expect_status 2
   expect_requests 0
   expect_err "whole number"
 done
 
 input=
 run "a count past the largest is named with its limit" 2147483648
-expect_status 1
+expect_status 2
 expect_requests 0
 expect_err "a whole number from 1 to 2147483647, not \"2147483648\""
 

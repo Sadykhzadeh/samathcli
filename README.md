@@ -129,13 +129,15 @@ starts a new row of answers instead.
 ### Exit status
 
 `0` when the run was finished or stopped with `Q`, whatever the score, and for
-`--help` and `--version`. `1` when the command line is wrong, including no number of
-questions at all, when the questions could not be fetched, at the start of
-the run or part of the way through, when there is not the memory to keep the
-mistakes or to practise them, when standard input cannot be read, as when it
-is a directory, or when the result cannot be written out, as to a full disk.
-A run ended by a signal, Ctrl-C included, has the status of that signal: 130
-for Ctrl-C.
+`--help` and `--version`. `2` when the command line is wrong, including no
+number of questions at all. `3` when the server could not be reached, was too
+slow, or dropped the connection, and `4` when it answered with an error or with
+something that is not questions, whether at the start of the run or part of the
+way through. `1` for the other failures: there is no `curl`, the address is not a
+URL it can fetch from, there is not the memory to keep the mistakes or to
+practise them, standard input cannot be read, as when it is a directory, or the
+result cannot be written out, as to a full disk. A run ended by a signal, Ctrl-C
+included, has the status of that signal: 130 for Ctrl-C.
 
 ### Requirements
 
@@ -177,7 +179,7 @@ question back, and the run carries on with a request per question, as it
 always did. Nothing is written to disk, and questions that are not
 in the API's format are ignored. A server that stops answering partway
 through ends the run there: the result covers the questions answered so
-far, and `samath` exits with status 1.
+far, and `samath` exits with status 3 or 4, as at the start of a run.
 
 A request that gets no connection within 4 seconds, or no answer within 10, is
 given up on, and one that fails in a way that may pass (a 5xx, a 408 or 429,
@@ -206,8 +208,8 @@ is the only way to see single-key input working, and against a small HTTP
 server on this machine with the real `curl`, which shows what a server that
 fails does to a run. `test/docs.sh` checks that `--help`, the manual page and
 the options table name the same options, and `test/hostile.sh` checks that
-hostile command lines and servers that send garbage end every run with status
-1 and no sanitizer report or curl message on standard error. No SaMathAPI is
+hostile command lines and servers that send garbage end every run with the
+status of its failure and no sanitizer report or curl message on standard error. No SaMathAPI is
 needed. To check for memory errors as
 well:
 

@@ -1,6 +1,8 @@
 #!/bin/sh
 # Runs samath against hostile command lines and hostile servers
-# (test/hostile_server.py). Each run has to exit with status 1, and its
+# (test/hostile_server.py). Each run has to exit with the status its failure
+# has (2 for a command line, 3 for a server that is not there or too slow, 4
+# for one that answers badly, 1 for the rest), and its
 # standard error has to hold only what samath says itself: no sanitizer
 # report and no curl or Python noise. `make check` runs it with the binary
 # it has just built, which is the sanitizer build under the CI's CFLAGS.
@@ -14,6 +16,7 @@ server=
 trap 'test -n "$server" && kill "$server" 2>/dev/null; rm -rf "$work"' EXIT
 passed=0
 failed=0
+want=2
 
 if command -v python3 >/dev/null 2>&1; then
   python3 "$root/test/hostile_server.py" > "$work/port" 2>/dev/null &
@@ -61,7 +64,7 @@ run() {
   controls=$(LC_ALL=C tr -d '\n' < "$work/err" | LC_ALL=C grep '[[:cntrl:]]')
   said=yes
   if [ -n "$expect" ] && ! grep -q "$expect" "$work/err"; then said=no; fi
-  if [ "$status" = 1 ] && [ -z "$noise" ] && [ -z "$controls" ] && [ "$said" = yes ]; then
+  if [ "$status" = "$want" ] && [ -z "$noise" ] && [ -z "$controls" ] && [ "$said" = yes ]; then
     passed=$((passed + 1))
   else
     failed=$((failed + 1))
@@ -105,12 +108,16 @@ run "well-formed UTF-8 in an argument is kept" "$gen" "5é" 1
 expect=
 run "zero questions" "$gen" 0
 run "a zero time limit" "$gen" -t 0 1
+want=3
 run "an unreachable server" "http://127.0.0.1:1/gen" 1
+want=4
 run "a server sending garbage" "$base/garbage" 2
 expect="more than 1 MB"
 run "a server sending too much" "$base/huge" 2
 expect=
+want=3
 run "a server that is slow" "$base/slow" 1
+want=4
 run "a server that fails" "$base/broken" 2
 run "a server sending bytes that are not UTF-8" "$base/nonutf8" 1
 run "a worked answer cut short" "$base/json-cut" -w 3
@@ -134,8 +141,11 @@ expect="It said: 😔 café ?? ??? ???? ???? ??? ?? end$"
 run "a refusal keeps well-formed UTF-8 and shows a ? for each byte of the rest" "$base/refused-utf8" 1
 expect=
 run "a server sending nothing" "$base/empty" 1
+want=1
 run "a file URL" "file:///etc/passwd" 1
+want=3
 run "a dash as the URL" "-" 1
+want=4
 run "a range of one answer" "$gen" -r 0-0 1
 
 echo "hostile: $passed passed, $failed failed"

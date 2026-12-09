@@ -13,6 +13,13 @@
 #include "options.h"
 #include "report.h"
 
+/* Exit statuses beyond 0 and 1: a command line that is wrong, a server that
+   could not be reached, and one that answered with something else than
+   questions. */
+#define EXIT_USAGE 2
+#define EXIT_NETWORK 3
+#define EXIT_SERVER 4
+
 #define welcomeText "👋 Welcome to SaMath System!"
 #define noArgs                                                      \
   "😅 Please, provide me a number of questions that I should output! See " \
@@ -212,6 +219,31 @@ static const char* fetchFailure(int code) {
   }
 }
 
+/* The exit status for a fetch that failed: EXIT_NETWORK when the server could
+   not be reached or went away, EXIT_SERVER when it answered with an error or
+   with something that is not questions, and 1 when the trouble is on this
+   side, as with no curl or an address that is no URL. */
+static int fetchStatus(int code) {
+  switch (code) {
+    case QUIZ_UNREACHABLE:
+    case QUIZ_TIMED_OUT:
+    case QUIZ_NO_HOST:
+    case QUIZ_NO_TLS:
+    case QUIZ_TOO_MANY_REDIRECTS:
+    case QUIZ_NO_PROXY:
+    case QUIZ_CUT_SHORT:
+    case QUIZ_DROPPED:
+      return EXIT_NETWORK;
+    case QUIZ_REFUSED:
+    case QUIZ_NOT_QUESTIONS:
+    case QUIZ_TOO_BIG:
+    case QUIZ_REDIRECTED_AWAY:
+      return EXIT_SERVER;
+    default:
+      return 1;
+  }
+}
+
 /* Says why the questions could not be fetched, and what the server said
    when it refused, as that tells which option or URL it did not like. A
    server that could not be reached is named with the address that was tried,
@@ -283,7 +315,7 @@ static int printWorksheet(const Options* options) {
     int fetched = fetchQuestion(&quiz, &question, atTerminal && waitFits());
     if (fetched < 0) {
       sayFetchFailure(fetched, &quiz);
-      status = 1;
+      status = fetchStatus(fetched);
       break;
     }
     if (!fetched) break;
@@ -332,7 +364,7 @@ static int printWorksheet(const Options* options) {
   free(letters);
   int written = fflush(stdout) == 0 && !ferror(stdout);
   if (!written) fputs(writeFailure, stderr);
-  return status || !written;
+  return status ? status : !written;
 }
 
 enum { ASKED_WRONG = 0, ASKED_RIGHT = 1, ASKED_STOP = -1, ASKED_TIMEOUT = -2 };
@@ -481,7 +513,7 @@ int main(int argc, char** argv) {
     case ARGS_OK:
       break;
     case ARGS_NONE:
-      return fputs(noArgs, stderr), 1;
+      return fputs(noArgs, stderr), EXIT_USAGE;
     case ARGS_HELP:
       return fputs(helpText, stdout), 0;
     case ARGS_VERSION:
@@ -491,76 +523,76 @@ int main(int argc, char** argv) {
               "😅 The number of questions is a whole number from 1 to %d, "
               "not \"",
               INT_MAX);
-      return sayArgument(culprit), fputs("\"! :3\n", stderr), 1;
+      return sayArgument(culprit), fputs("\"! :3\n", stderr), EXIT_USAGE;
     case ARGS_BAD_TIME:
       fprintf(stderr,
               "😅 A time limit is a whole number of seconds, 1 to %d, "
               "not \"",
               TIME_LIMIT_MAX);
-      return sayArgument(culprit), fputs("\"! :3\n", stderr), 1;
+      return sayArgument(culprit), fputs("\"! :3\n", stderr), EXIT_USAGE;
     case ARGS_BAD_TOTAL:
       fprintf(stderr,
               "😅 A time limit for the whole run is a whole number of seconds, "
               "1 to %d, not \"", TOTAL_TIME_MAX);
-      return sayArgument(culprit), fputs("\"! :3\n", stderr), 1;
+      return sayArgument(culprit), fputs("\"! :3\n", stderr), EXIT_USAGE;
     case ARGS_BAD_SEED:
       fprintf(stderr,
               "😅 A seed is a whole number from 0 to %lld, not \"", (long long)SEED_MAX);
-      return sayArgument(culprit), fputs("\"! :3\n", stderr), 1;
+      return sayArgument(culprit), fputs("\"! :3\n", stderr), EXIT_USAGE;
     case ARGS_BAD_LENGTH:
       fprintf(stderr, "😅 A question has %d to %d numbers, not \"", LENGTH_MIN,
               LENGTH_MAX);
-      return sayArgument(culprit), fputs("\"! :3\n", stderr), 1;
+      return sayArgument(culprit), fputs("\"! :3\n", stderr), EXIT_USAGE;
     case ARGS_BAD_MAX:
       fprintf(stderr,
               "😅 The largest number is a whole number from %d to %d, not \"",
               MAX_MIN, MAX_MAX);
-      return sayArgument(culprit), fputs("\"! :3\n", stderr), 1;
+      return sayArgument(culprit), fputs("\"! :3\n", stderr), EXIT_USAGE;
     case ARGS_BAD_OPERATORS:
       fputs("😅 Operators are some of add, subtract, multiply and divide, each "
             "once and separated by commas, not \"",
             stderr);
-      return sayArgument(culprit), fputs("\"! :3\n", stderr), 1;
+      return sayArgument(culprit), fputs("\"! :3\n", stderr), EXIT_USAGE;
     case ARGS_BAD_RANGE:
       fprintf(stderr,
               "😅 An answer range is LOW-HIGH, whole numbers from 0 to %d with "
               "at most %d between them, not \"",
               RANGE_MAX, RANGE_WIDTH);
-      return sayArgument(culprit), fputs("\"! :3\n", stderr), 1;
+      return sayArgument(culprit), fputs("\"! :3\n", stderr), EXIT_USAGE;
     case ARGS_RANGE_ABOVE_MAX:
       return fprintf(stderr,
                      "😅 Every answer from -r %d-%d is above the largest "
                      "number, -m %d, so there is no question to ask! :3\n",
                      options.rangeLow, options.rangeHigh, options.max),
-             1;
+             EXIT_USAGE;
     case ARGS_RANGE_HIGH_ABOVE_MAX:
       return fprintf(stderr,
                      "😅 Some answers are above the largest number, -m %d, so "
                      "-r %d-%d cannot be asked for! :3\n",
                      options.max, options.rangeLow, options.rangeHigh),
-             1;
+             EXIT_USAGE;
     case ARGS_BAD_OPTION: {
       const char* meant = nearestOption(culprit);
       fputs("😅 I do not know the option \"", stderr);
       sayArgument(culprit);
       fputs("\".", stderr);
       if (meant) fprintf(stderr, " Did you mean %s?", meant);
-      return fputs(" See samath --help! :3\n", stderr), 1;
+      return fputs(" See samath --help! :3\n", stderr), EXIT_USAGE;
     }
     case ARGS_NO_VALUE:
       fputs("😅 The option \"", stderr);
       sayArgument(culprit);
       return fputs("\" needs a value after it! See samath --help. :3\n", stderr),
-             1;
+             EXIT_USAGE;
     case ARGS_UNWANTED_VALUE:
       fputs("😅 The option \"", stderr);
       sayArgument(culprit);
       return fputs("\" does not take a value! See samath --help. :3\n", stderr),
-             1;
+             EXIT_USAGE;
     case ARGS_EXTRA:
       fputs("😅 One number of questions is enough, and \"", stderr);
       sayArgument(culprit);
-      return fputs("\" is a second one! :3\n", stderr), 1;
+      return fputs("\" is a second one! :3\n", stderr), EXIT_USAGE;
   }
 
   const char* term = getenv("TERM");
@@ -596,7 +628,7 @@ int main(int argc, char** argv) {
       if (i == 0) {
         sayFetchFailure(fetched, &quiz);
         quizClose(&quiz);
-        return 1;
+        return fetchStatus(fetched);
       }
       lost = fetched;
       break;
@@ -709,5 +741,6 @@ int main(int argc, char** argv) {
   if (practiceLost) fputs(noPractice, stderr);
   if (unread) fputs(noInput, stderr);
   if (inputInterrupted()) inputDie();
-  return lost != 0 || outOfMemory || practiceLost || unread || !written;
+  if (lost) return fetchStatus(lost);
+  return outOfMemory || practiceLost || unread || !written;
 }

@@ -211,12 +211,12 @@ check(status == 0 and "4 of 4 right" in out, "a dropped connection is got over: 
 check(Server.paths == ["/gen?c=true&count=4"] * 2, "a dropped connection is asked again: %r" % Server.paths)
 
 status, out, err = run(["4"], failures=[0, 0])
-check(status == 1 and "dropped the connection" in err, "a server that keeps dropping the connection: %r" % err)
+check(status == 3 and "dropped the connection" in err, "a server that keeps dropping the connection: %r" % err)
 check(Server.paths == ["/gen?c=true&count=4"] * 2, "a dropped connection is asked twice: %r" % Server.paths)
 Server.paths = []
 done = subprocess.run([BINARY, "1"], input=b"a", capture_output=True, timeout=60,
                       env=child_env(SAMATH_API_URL=url.replace("/gen", "/reset")))
-check(done.returncode == 1 and "dropped the connection" in done.stderr.decode(),
+check(done.returncode == 3 and "dropped the connection" in done.stderr.decode(),
       "a connection reset after part of an answer is said so: %r" % done.stderr)
 check("Is it running" not in done.stderr.decode(), "a reset is not a server that is down: %r" % done.stderr)
 check("Is it running" not in err and "could not reach" not in err, "a dropped connection is not a server that is down: %r" % err)
@@ -224,22 +224,22 @@ check(len(Server.paths) == 2, "a dropped connection is asked twice and no more: 
 
 # A refusal that will not change is not asked again.
 status, out, err = run(["1"], failures=[404, 404])
-check(status == 1 and "answered with an error" in err, "a 404 is said so: %r" % err)
+check(status == 4 and "answered with an error" in err, "a 404 is said so: %r" % err)
 check(len(Server.paths) == 1, "a 404 is asked once: %r" % Server.paths)
 
 status, out, err = run(["1"], failures=[503, 503])
-check(status == 1 and "answered with an error" in err, "a server that stays down: %r" % err)
+check(status == 4 and "answered with an error" in err, "a server that stays down: %r" % err)
 check(len(Server.paths) == 2, "a 503 is asked twice and no more: %r" % Server.paths)
 
 status, out, err = run(["4"], failures=[503, 503])
-check(status == 1 and "answered with an error" in err, "a server that stays down for a batch: %r" % err)
+check(status == 4 and "answered with an error" in err, "a server that stays down for a batch: %r" % err)
 check(len(Server.paths) == 2, "a batch is asked twice and no more: %r" % Server.paths)
 
 # What the server says is said, so that a request it cannot do is fixed from
 # the message and not by guessing.
 said = b'length must be a whole number from 2 to 12, not "40"'
 status, out, err = run(["1"], failures=[(400, said)])
-check(status == 1 and "answered with an error" in err, "a 400 is said so: %r" % err)
+check(status == 4 and "answered with an error" in err, "a 400 is said so: %r" % err)
 check(said.decode() in err, "what a 400 says is shown: %r" % err)
 check(len(Server.paths) == 1, "a 400 is asked once: %r" % Server.paths)
 
@@ -310,7 +310,7 @@ url_ok = url
 url = "http://no-such-host.invalid/gen?c=true"
 status, out, err = run(["1"])
 url = url_ok
-check(status == 1 and "could not find the host" in err, "a host that does not resolve is said so: %r" % err)
+check(status == 3 and "could not find the host" in err, "a host that does not resolve is said so: %r" % err)
 check("Is it running" not in err, "a host that does not resolve is not a server that is down: %r" % err)
 
 # A proxy from http_proxy that does not resolve is blamed on the proxy: the
@@ -318,7 +318,7 @@ check("Is it running" not in err, "a host that does not resolve is not a server 
 url_ok = url
 status, out, err = run(["1"], http_proxy="http://no-such-proxy.invalid:3128", all_proxy="")
 url = url_ok
-check(status == 1 and "could not find the proxy" in err, "a proxy that does not resolve is said so: %r" % err)
+check(status == 3 and "could not find the proxy" in err, "a proxy that does not resolve is said so: %r" % err)
 check("Is it running" not in err, "a proxy that does not resolve is not a server that is down: %r" % err)
 check(Server.paths == [], "a proxy that does not resolve is not sent to: %r" % Server.paths)
 
@@ -328,7 +328,7 @@ url_ok = url
 url = url.replace("/gen", "/to-file")
 status, out, err = run(["1"])
 url = url_ok
-check(status == 1 and "redirected to an address that is not http or https" in err, "a redirect to a file is said so: %r" % err)
+check(status == 4 and "redirected to an address that is not http or https" in err, "a redirect to a file is said so: %r" % err)
 check("not an address I can fetch from" not in err, "a redirect to a file is not blamed on SAMATH_API_URL: %r" % err)
 check(Server.paths == ["/to-file?c=true"], "a redirect to a file is not followed: %r" % Server.paths)
 
@@ -338,7 +338,7 @@ url_ok = url
 url = url.replace("/gen", "/cut")
 status, out, err = run(["1"])
 url = url_ok
-check(status == 1 and "stopped part of the way" in err, "a cut-short reply is said so: %r" % err)
+check(status == 3 and "stopped part of the way" in err, "a cut-short reply is said so: %r" % err)
 check("could not reach" not in err and "Is it running" not in err, "a cut-short reply is not a server out of reach: %r" % err)
 check(len(Server.paths) == 2, "a cut-short reply is asked twice and no more: %r" % Server.paths)
 
@@ -348,7 +348,7 @@ url_ok = url
 url = url.replace("http://", "https://", 1)
 status, out, err = run(["1"])
 url = url_ok
-check(status == 1 and "secure connection" in err, "a TLS failure is said so: %r" % err)
+check(status == 3 and "secure connection" in err, "a TLS failure is said so: %r" % err)
 check("Is it running" not in err, "a TLS failure is not a server that is down: %r" % err)
 
 # A certificate store that curl cannot load, as CURL_CA_BUNDLE naming a file
@@ -359,14 +359,14 @@ done = subprocess.run([BINARY, "1"], input=b"a", capture_output=True, timeout=60
                       env=child_env(SAMATH_API_URL=url.replace("http://", "https://", 1),
                                     CURL_CA_BUNDLE="/nonexistent"))
 err = done.stderr.decode()
-check(done.returncode == 1 and "secure connection" in err, "a CA bundle that cannot be loaded: %r" % err)
+check(done.returncode == 3 and "secure connection" in err, "a CA bundle that cannot be loaded: %r" % err)
 check("Is it running" not in err, "a bad CA bundle is not a server that is down: %r" % err)
 
 url_ok = url
 url = url.replace("/gen", "/loop")
 status, out, err = run(["1"])
 url = url_ok
-check(status == 1 and "redirects more than 5 times" in err, "a redirect that never ends is said so: %r" % err)
+check(status == 3 and "redirects more than 5 times" in err, "a redirect that never ends is said so: %r" % err)
 check(len(Server.paths) == 6, "a redirect that never ends is followed five times: %r" % Server.paths)
 
 # A reply too big to be questions is said not to be questions, not to be out of
@@ -375,7 +375,7 @@ url_ok = url
 url = url.replace("/gen", "/big")
 status, out, err = run(["3"])
 url = url_ok
-check(status == 1 and "more than 1 MB" in err, "a huge reply: %r" % err)
+check(status == 4 and "more than 1 MB" in err, "a huge reply: %r" % err)
 check("could not reach" not in err, "a huge reply is not a server out of reach: %r" % err)
 check("curl" not in err and "Failure" not in err, "a huge reply shows nothing of curl: %r" % err)
 check(err.count("\n") == 1, "a huge reply is one line: %r" % err)
@@ -386,7 +386,7 @@ home = tempfile.mkdtemp()
 with open(os.path.join(home, ".curlrc"), "w") as rc:
     rc.write("fail\n")
 status, out, err = run(["1"], failures=[404, 404], CURL_HOME=home)
-check(status == 1 and "answered with an error" in err, "a refusal with fail in the curlrc: %d %r" % (status, err))
+check(status == 4 and "answered with an error" in err, "a refusal with fail in the curlrc: %d %r" % (status, err))
 status, out, err = run(["3"], failures=[404], CURL_HOME=home)
 check(status == 0 and "3 of 3 right" in out, "a count refused with fail in the curlrc: %d %r %r" % (status, out, err))
 shutil.rmtree(home)
@@ -396,7 +396,7 @@ home = tempfile.mkdtemp()
 with open(os.path.join(home, ".curlrc"), "w") as rc:
     rc.write("retry = 3\n")
 status, out, err = run(["4", "-s", "40"], failures=[(500, said), (500, said)], CURL_HOME=home)
-check(status == 1 and len(Server.paths) == 2, "a 500 with retry in the curlrc is asked twice: %d %r" % (status, Server.paths))
+check(status == 4 and len(Server.paths) == 2, "a 500 with retry in the curlrc is asked twice: %d %r" % (status, Server.paths))
 shutil.rmtree(home)
 
 # A curlrc that would change the request, or send the answer to a file, is not
@@ -431,7 +431,7 @@ started = time.time()
 status, out, err = run(["3"])
 waited = time.time() - started
 url = url_ok
-check(status == 1 and "more than 1 MB" in err, "a reply past 1 MB is said so: %r" % err)
+check(status == 4 and "more than 1 MB" in err, "a reply past 1 MB is said so: %r" % err)
 check(waited < 5, "a reply past 1 MB is not waited for: %.1f s" % waited)
 
 # Ctrl-C with the answers piped in gives the result so far, as it does at a

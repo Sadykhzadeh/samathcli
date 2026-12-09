@@ -163,9 +163,21 @@ whatever the score, or for
 .BR \-\-help " or " \-\-version .
 .TP
 .B 1
-The command line is wrong, the questions could not be fetched, there was
-not enough memory to keep or practise the mistakes, standard input could not
-be read, or the result could not be written out.
+There was no
+.BR curl (1)
+to ask with, the address is not one it can fetch from, there was not enough
+memory to keep or practise the mistakes, standard input could not be read, or
+the result could not be written out.
+.TP
+.B 2
+The command line is wrong.
+.TP
+.B 3
+The server could not be reached, did not answer in time, or dropped the
+connection, at the start of the run or part of the way through.
+.TP
+.B 4
+The server answered with an error, or with something that is not questions.
 .TP
 .B 130
 Interrupted with Ctrl-C.
