@@ -385,9 +385,14 @@ drain(fd)
 reap(shell)
 os.close(fd)
 
-# Ctrl-D stops the run.
+# Ctrl-D stops the run. Sent only once the question is on the screen, as above:
+# a key typed while the first question is still being fetched is thrown away.
 pid, fd = start(["3"])
-drain(fd)
+shown = ""
+deadline = time.time() + 10
+while "Solve this expression" not in shown and time.time() < deadline:
+    shown += drain(fd, 0.05)
+drain(fd, 0.4)
 os.write(fd, b"\x04")
 check("Ctrl-D stops the run", "You stopped after 0 of 3 questions." in drain(fd))
 reap(pid)
