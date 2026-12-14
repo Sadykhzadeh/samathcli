@@ -402,6 +402,14 @@ static void readsTheNumberOfQuestions(void) {
   CHECK(args(&o, &culprit, 0) == ARGS_NONE);
 }
 
+static void refusesANumberWithASignOrSpaceBeforeIt(void) {
+  Options o;
+  const char* culprit;
+  CHECK(args(&o, &culprit, 1, "+3") != ARGS_OK);
+  CHECK(args(&o, &culprit, 1, " 3") != ARGS_OK);
+  CHECK(args(&o, &culprit, 1, "3 ") != ARGS_OK);
+}
+
 static void refusesWhatIsNotANumberOfQuestions(void) {
   Options o;
   const char* culprit;
@@ -1171,6 +1179,7 @@ int main(void) {
   refusesUTF8WithBadContinuation();
   survivesRandomInput();
   readsTheNumberOfQuestions();
+  refusesANumberWithASignOrSpaceBeforeIt();
   refusesWhatIsNotANumberOfQuestions();
   takesTheTimeLimitInEveryForm();
   countsTheSecondsLeftUpForACountdown();
