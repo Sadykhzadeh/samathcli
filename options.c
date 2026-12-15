@@ -33,9 +33,9 @@ static int operatorList(const char* text) {
 /* The whole of `text` as a whole number from `low` to `high`, or -1. */
 static long long wholeNumber(const char* text, long long low, long long high) {
   char* end;
-  /* strtoll takes a space or a plus sign in front, which a whole number as
-     written does not have. */
-  if (*text != '-' && (*text < '0' || *text > '9')) return -1;
+  /* strtoll takes a space, a plus sign or a minus sign in front, which a whole
+     number as written does not have, not even -0 for an option that starts at 0. */
+  if (*text < '0' || *text > '9') return -1;
   errno = 0;
   long long value = strtoll(text, &end, 10);
   if (errno || end == text || *end || value < low || value > high) return -1;

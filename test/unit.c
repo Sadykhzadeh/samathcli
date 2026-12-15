@@ -718,6 +718,9 @@ static void refusesASeedItCannotUse(void) {
   const char* culprit;
   CHECK(args(&o, &culprit, 3, "-s", "-1", "5") == ARGS_BAD_SEED);
   CHECK_STR(culprit, "-1");
+  CHECK(args(&o, &culprit, 3, "-s", "-0", "5") == ARGS_BAD_SEED);
+  CHECK_STR(culprit, "-0");
+  CHECK(args(&o, &culprit, 2, "--seed=-0", "5") == ARGS_BAD_SEED);
   CHECK(args(&o, &culprit, 3, "-s", "4294967296", "5") == ARGS_BAD_SEED);
   CHECK(args(&o, &culprit, 3, "-s", "abc", "5") == ARGS_BAD_SEED);
   CHECK_STR(culprit, "abc");
