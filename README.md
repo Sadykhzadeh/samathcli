@@ -136,7 +136,8 @@ something that is not questions, whether at the start of the run or part of the
 way through. `1` for the other failures: there is no `curl`, the address is not a
 URL it can fetch from, there is not the memory to keep the mistakes or to
 practise them, standard input cannot be read, as when it is a directory, or the
-result cannot be written out, as to a full disk. A run ended by a signal, Ctrl-C
+result cannot be written out, as to a full disk, which `--help` and `--version`
+can hit too. A run ended by a signal, Ctrl-C
 included, has the status of that signal: 130 for Ctrl-C.
 
 ### Requirements

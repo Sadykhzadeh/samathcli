@@ -506,6 +506,14 @@ static long practise(const Mistake* mistakes, long count, int limit,
   return 0;
 }
 
+/* 1, after saying so, when what was written to standard output did not get
+   out, as to a full disk; 0 otherwise. */
+static int outputLost(void) {
+  if (fflush(stdout) == 0 && !ferror(stdout)) return 0;
+  fputs(writeFailure, stderr);
+  return 1;
+}
+
 int main(int argc, char** argv) {
   Options options;
   const char* culprit;
@@ -515,9 +523,11 @@ int main(int argc, char** argv) {
     case ARGS_NONE:
       return fputs(noArgs, stderr), EXIT_USAGE;
     case ARGS_HELP:
-      return fputs(helpText, stdout), 0;
+      fputs(helpText, stdout);
+      return outputLost();
     case ARGS_VERSION:
-      return puts("samath " SAMATH_VERSION), 0;
+      puts("samath " SAMATH_VERSION);
+      return outputLost();
     case ARGS_BAD_COUNT:
       fprintf(stderr,
               "😅 The number of questions is a whole number from 1 to %d, "

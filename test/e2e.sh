@@ -376,6 +376,14 @@ if [ -w /dev/full ]; then
   expect_status 1
   expect_err "could not write the result"
   if [ "$requests" -eq 1 ]; then ok; else fail "asked the server $requests times"; fi
+  for flag in --help --version; do
+    name="$flag on a full disk"
+    "$root/samath" $flag > /dev/full 2> "$work/err"
+    status=$?
+    err=$(cat "$work/err")
+    expect_status 1
+    expect_err "could not write the result"
+  done
 fi
 
 input=$(printf 'abcD')
