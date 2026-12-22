@@ -230,6 +230,13 @@ expect_err "SaMathAPI dropped the connection"
 case "$err" in *"could not reach"*) fail "blamed the server being down" ;; *) ok ;; esac
 
 input=$(right 3)
+run_at "http://api.test/h2-resets?c=true" "a request an HTTP/2 server gives up on is tried again and named" 3
+expect_status 3
+expect_requests 2
+expect_err "SaMathAPI dropped the connection"
+case "$err" in *"could not reach"*) fail "blamed the server being down" ;; *) ok ;; esac
+
+input=$(right 3)
 run_at "http://api.test/peer-verify?c=true" "a peer certificate that fails verification is a certificate problem" 3
 expect_status 3
 expect_requests 1

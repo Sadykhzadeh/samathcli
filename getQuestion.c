@@ -61,11 +61,15 @@
 #define CURL_ISSUER_CHECK 83
 #define CURL_SSL_CERT_STATUS 91
 /* curl's exit statuses for a connection that was dropped: before all of the
-   answer had come, before any of it had, and while sending or receiving. */
+   answer had come, before any of it had, and while sending or receiving. The
+   last two are for HTTP/2, which an https server is asked in when it can: an
+   error in the connection, and a request the server gave up on. */
 #define CURL_CUT_SHORT 18
 #define CURL_NO_REPLY 52
 #define CURL_SEND_FAILED 55
 #define CURL_RECEIVE_FAILED 56
+#define CURL_HTTP2 16
+#define CURL_HTTP2_STREAM 92
 /* What fetchText gives back for a response bigger than RESPONSE_MAX, and for
    one with a NUL byte in it, which is not text. */
 #define FETCH_TOO_BIG (-2)
@@ -518,7 +522,8 @@ static int mayPass(int status, long code) {
     return code < 400 || code >= 500 || code == 408 || code == 429;
   return status == CURL_TIMED_OUT || status == CURL_CUT_SHORT ||
          status == CURL_NO_REPLY || status == CURL_SEND_FAILED ||
-         status == CURL_RECEIVE_FAILED;
+         status == CURL_RECEIVE_FAILED || status == CURL_HTTP2 ||
+         status == CURL_HTTP2_STREAM;
 }
 
 /* Fetches the next batch into quiz->batch. Returns 0, or a QUIZ_ code.
@@ -599,7 +604,8 @@ static int loadBatch(Quiz* quiz) {
   if (status == CURL_HTTP_ERROR) return QUIZ_REFUSED;
   if (status == CURL_CUT_SHORT) return QUIZ_CUT_SHORT;
   if (status == CURL_NO_REPLY || status == CURL_SEND_FAILED ||
-      status == CURL_RECEIVE_FAILED)
+      status == CURL_RECEIVE_FAILED || status == CURL_HTTP2 ||
+      status == CURL_HTTP2_STREAM)
     return QUIZ_DROPPED;
   if (status) return QUIZ_UNREACHABLE;
 
