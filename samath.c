@@ -66,6 +66,12 @@
 #define redirectedAway                                                    \
   "😔 SaMathAPI redirected to an address that is not http or https, which " \
   "is not followed. See SAMATH_API_URL.\n"
+#define redirectedLost                                                    \
+  "😔 SaMathAPI redirected to an address I could not reach: its host may be " \
+  "wrong, or nothing answers there. See SAMATH_API_URL.\n"
+#define notHttp                                                           \
+  "😔 Something answered at SAMATH_API_URL, but not as a web server does. " \
+  "Check the port in it. See SAMATH_API_URL.\n"
 #define curlFailed                                                        \
   "😔 curl could not start the request. samath needs curl 7.21 or newer, " \
   "so check the curl on your PATH.\n"
@@ -164,11 +170,13 @@ static void sayText(const char* text, size_t length) {
 static void sayArgument(const char* text) { sayText(text, strlen(text)); }
 
 /* Writes an address as it was given, but without a user name and password in
-   it, which have no business on a screen. */
+   it, which have no business on a screen. curl takes one slash or three after
+   the scheme as it takes two. */
 static void sayAddress(const char* url) {
   const char* authority = url;
-  const char* scheme = strstr(url, "://");
-  if (scheme && scheme < url + strcspn(url, "/?#")) authority = scheme + 3;
+  const char* scheme = strstr(url, ":/");
+  if (scheme && scheme < url + strcspn(url, "/?#"))
+    authority = scheme + 1 + strspn(scheme + 1, "/");
   const char* end = authority + strcspn(authority, "/?#");
   const char* at = NULL;
   for (const char* c = authority; c < end; c++)
@@ -208,6 +216,10 @@ static const char* fetchFailure(int code) {
       return dropped;
     case QUIZ_REDIRECTED_AWAY:
       return redirectedAway;
+    case QUIZ_REDIRECTED_LOST:
+      return redirectedLost;
+    case QUIZ_NOT_HTTP:
+      return notHttp;
     case QUIZ_CURL_FAILED:
       return curlFailed;
     case QUIZ_NO_TLS:
@@ -233,11 +245,13 @@ static int fetchStatus(int code) {
     case QUIZ_NO_PROXY:
     case QUIZ_CUT_SHORT:
     case QUIZ_DROPPED:
+    case QUIZ_REDIRECTED_LOST:
       return EXIT_NETWORK;
     case QUIZ_REFUSED:
     case QUIZ_NOT_QUESTIONS:
     case QUIZ_TOO_BIG:
     case QUIZ_REDIRECTED_AWAY:
+    case QUIZ_NOT_HTTP:
       return EXIT_SERVER;
     default:
       return 1;

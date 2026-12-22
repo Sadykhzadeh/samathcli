@@ -230,6 +230,13 @@ expect_err "SaMathAPI dropped the connection"
 case "$err" in *"could not reach"*) fail "blamed the server being down" ;; *) ok ;; esac
 
 input=$(right 3)
+run_at "http://api.test/h2-resets?c=true" "a request an HTTP/2 server gives up on is tried again and named" 3
+expect_status 3
+expect_requests 2
+expect_err "SaMathAPI dropped the connection"
+case "$err" in *"could not reach"*) fail "blamed the server being down" ;; *) ok ;; esac
+
+input=$(right 3)
 run_at "http://api.test/peer-verify?c=true" "a peer certificate that fails verification is a certificate problem" 3
 expect_status 3
 expect_requests 1
@@ -261,6 +268,15 @@ run_at "user:secret@api.test/down?next=http://x" "a scheme-less address loses it
 expect_status 3
 expect_err "could not reach SaMathAPI at api.test/down?next=http://x. Is it running"
 case "$err" in *secret*) fail "showed the password of a scheme-less address" ;; *) ok ;; esac
+
+# curl reads both of these as it reads the address with two slashes.
+for slashes in / ///; do
+  input=$(right 3)
+  run_at "http:${slashes}user:secret@api.test/down" "an address with $slashes after the scheme loses its password" 3
+  expect_status 3
+  expect_err "could not reach SaMathAPI at http:${slashes}api.test/down. Is it running"
+  expect_no_err "secret"
+done
 
 input=$(right 2)
 run_at "http://api.test/nul?c=true" "a reply with a NUL byte is not read past it" 2
