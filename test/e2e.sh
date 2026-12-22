@@ -1106,6 +1106,14 @@ if command -v bash >/dev/null 2>&1; then
   if [ "$operators" = "-oadd,subtract" ]; then ok; else name="completion"; fail "-oadd,su completed to \"$operators\""; fi
   operators=$(complete_words -oadd,)
   if [ "$operators" = "-oadd,subtract -oadd,multiply -oadd,divide" ]; then ok; else name="completion"; fail "-oadd, completed to \"$operators\""; fi
+  # The same after switches joined to the -o, and no option is offered where
+  # the value of a joined -t goes.
+  operators=$(complete_words -po add,su)
+  if [ "$operators" = "add,subtract" ]; then ok; else name="completion"; fail "-po add,su completed to \"$operators\""; fi
+  operators=$(complete_words -pfoadd,su)
+  if [ "$operators" = "-pfoadd,subtract" ]; then ok; else name="completion"; fail "-pfoadd,su completed to \"$operators\""; fi
+  offered=$(complete_words -pt -)
+  if [ -z "$offered" ]; then ok; else name="completion"; fail "the value of -pt completed to \"$offered\""; fi
 fi
 
 echo "$passed checks passed, $failed failed"
