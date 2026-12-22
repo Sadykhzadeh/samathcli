@@ -189,37 +189,53 @@ void inputDiscard(void) {
   settled = monotonicSeconds() + SETTLE_SECONDS;
 }
 
-/* One byte of input, BYTE_END at the end of it, or, when `waitMs` is not
-   negative and nothing came in that long, BYTE_NONE. */
-static int readByte(int waitMs) {
-  if (waitMs >= 0) {
+/* Waits until there is input, `waitMs` have gone by, or, when that is negative,
+   for as long as it takes. Returns what select() does. Ctrl-C is let through
+   only while it waits, and one that came before ends the wait before it starts:
+   looked at outside, it could still come between the look and the wait, which
+   would then go on until the next key. */
+static int waitForInput(int waitMs) {
+  sigset_t hold, before;
+  sigemptyset(&hold);
+  sigaddset(&hold, SIGINT);
+  sigprocmask(SIG_BLOCK, &hold, &before);
+  int ready = -1;
+  int failure = EINTR;
+  if (!interrupted) {
     fd_set readable;
     FD_ZERO(&readable);
     FD_SET(STDIN_FILENO, &readable);
-    struct timeval timeout = {waitMs / 1000, (waitMs % 1000) * 1000};
-    int ready = select(STDIN_FILENO + 1, &readable, NULL, NULL, &timeout);
+    struct timespec timeout = {waitMs / 1000, (waitMs % 1000) * 1000000L};
+    ready = pselect(STDIN_FILENO + 1, &readable, NULL, NULL,
+                    waitMs < 0 ? NULL : &timeout, &before);
+    failure = errno;
+  }
+  sigprocmask(SIG_SETMASK, &before, NULL);
+  errno = failure;
+  return ready;
+}
+
+/* One byte of input, BYTE_END at the end of it or after Ctrl-C, or, when
+   `waitMs` is not negative and nothing came in that long, BYTE_NONE. */
+static int readByte(int waitMs) {
+  unsigned char byte;
+  for (;;) {
+    int ready = waitForInput(waitMs);
     /* A standard input that cannot be waited on, as when it is closed, is
        no input: answering it with BYTE_NONE would wait out the time limit
        again and again. */
     if (interrupted || (ready < 0 && errno != EINTR)) return BYTE_END;
-    if (ready <= 0) return BYTE_NONE;
-  }
-  unsigned char byte;
-  for (;;) {
+    if (ready <= 0) {
+      if (waitMs >= 0) return BYTE_NONE;
+      continue;
+    }
     ssize_t got = read(STDIN_FILENO, &byte, 1);
     if (got == 1) return byte;
-    if (got < 0 && errno == EINTR && !interrupted) continue;
-    /* A non-blocking standard input with nothing in it yet is waited for, as
-       the caller would wait for a key: a timed wait ends with BYTE_NONE, and
-       an untimed one is woken by the next byte. */
-    if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && !interrupted) {
+    /* A non-blocking standard input can have nothing in it after all, as when
+       another process read it first: that is waited for again. */
+    if (got < 0 && !interrupted &&
+        (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
       if (waitMs >= 0) return BYTE_NONE;
-      fd_set readable;
-      FD_ZERO(&readable);
-      FD_SET(STDIN_FILENO, &readable);
-      if (select(STDIN_FILENO + 1, &readable, NULL, NULL, NULL) < 0 &&
-          errno != EINTR)
-        return BYTE_END;
       continue;
     }
     /* A closed standard input is no input, as the wait above has it; any
