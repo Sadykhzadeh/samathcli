@@ -147,6 +147,13 @@ as the JSON answer needs. The address, with those parameters, is what
 .BR curl (1)
 is given; curl reads no configuration file.
 .TP
+.BR http_proxy ", " https_proxy ", " all_proxy ", " no_proxy
+The proxy
+.BR curl (1)
+sends the request through, and the hosts it does not use it for. Behind a
+proxy, an API on the same machine needs
+.BR no_proxy=localhost .
+.TP
 .B TERM
 A terminal whose type is
 .BR dumb ,

@@ -70,7 +70,7 @@ Question `n` of a run is the one the
 API gives for `seed + n - 1`, so the questions are the same however they were
 fetched. Past 4294967295 the seed wraps to 0, as the API's does, so
 `./samath -s 4294967295 3` asks for the seeds 4294967295, 0 and 1. The seed,
-the length, brackets, `-m`, `-o` and `-n` are passed on to
+the length, brackets, `-m`, `-o`, `-r`, `-n`, `-N` and `-w` are passed on to
 the API, which has to be a SaMathAPI that takes them; an older one ignores
 them. A combination that no question can be built from is refused by the API,
 and the run then says that it answered with an error, and what the API said
@@ -168,6 +168,7 @@ included, has the status of that signal: 130 for Ctrl-C.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `SAMATH_API_URL` | `http://localhost:3000/gen?c=true` | Where questions are fetched from, an `http://` or `https://` address; a file or another scheme is refused. The parameters samath passes on, such as `count` and `seed`, are added to its end, and with `-w` any `c` and `working` in it are replaced by `working=true`. `curl` is given the address and does not read its own configuration file (`~/.curlrc`), so nothing in it changes the request. |
+| `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` | none | The proxy `curl` sends the request through, and the hosts it does not use it for. A run behind a proxy that asks an API on the same machine needs `no_proxy=localhost`. |
 | `TERM` | as the terminal sets it | `dumb` writes the output as it is to a pipe, see [Answering](#answering). |
 
 ### How questions are fetched
