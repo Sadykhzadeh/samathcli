@@ -1,7 +1,11 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include "../checkAnswer.h"
 #include "../getQuestion.h"
 #include "../input.h"
@@ -1147,6 +1151,36 @@ static void refusesUTF8WithBadContinuation(void) {
   CHECK(utf8Length((const unsigned char*)"\xF0\x9F\x98\xC0") == 0);
 }
 
+/* The choice read from a standard input that holds `text` and stays open, or -3
+   when there is no pipe for it. A wait that does not end is stopped after five
+   seconds, and the checks with it. */
+static int choiceFrom(const char* text) {
+  int channel[2];
+  if (pipe(channel) || write(channel[1], text, strlen(text)) < 0) return -3;
+  int kept = dup(STDIN_FILENO);
+  dup2(channel[0], STDIN_FILENO);
+  inputStart();
+  alarm(5);
+  int choice = readChoice(0, NULL);
+  alarm(0);
+  dup2(kept, STDIN_FILENO);
+  close(kept);
+  close(channel[0]);
+  close(channel[1]);
+  return choice;
+}
+
+/* The last of the checks, as an interrupted run does not read a key again. */
+static void aCtrlCBeforeTheWaitEndsIt(void) {
+  signal(SIGINT, SIG_DFL);
+  CHECK(choiceFrom("xb") == 1);
+  raise(SIGINT);
+  /* The answer is there to be read, but the run is over. */
+  CHECK(choiceFrom("a") == CHOICE_QUIT);
+  /* With nothing there, the wait would go on until a key is pressed. */
+  CHECK(choiceFrom("") == CHOICE_QUIT);
+}
+
 int main(void) {
   parsesAWellFormedLine();
   keepsNegativesAndBrackets();
@@ -1222,6 +1256,7 @@ int main(void) {
   urlLosesAParameter();
   keepsEveryMistakeInOrder();
   keepsTheMistakesWhenTheListCannotGrow();
+  aCtrlCBeforeTheWaitEndsIt();
 
   if (failures) {
     fprintf(stderr, "%d of %d checks failed\n", failures, checks);

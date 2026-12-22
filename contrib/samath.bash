@@ -9,9 +9,15 @@ _samath() {
   local lead=
   COMPREPLY=()
   # Bash splits --operators=add at the equals sign, so the option is two words back.
+  # With nothing after the sign yet, the sign is the word being completed.
   if [ "$prev" = = ]; then prev=${COMP_WORDS[COMP_CWORD-2]}; fi
+  if [ "$cur" = = ]; then cur=; fi
+  # Options that take no value can come before one that does: -po is -p -o.
+  if [[ $prev =~ ^-[pbBnNfPw]+([tTslmor])$ ]]; then prev=-${BASH_REMATCH[1]}; fi
   # -oadd,su is the same as -o add,su, with the offer keeping the -o.
-  case $cur in -o?*) prev=-o; lead=-o; cur=${cur#-o} ;; esac
+  if [[ $cur =~ ^(-[pbBnNfPw]*o)(.+)$ ]]; then
+    prev=-o; lead=${BASH_REMATCH[1]}; cur=${BASH_REMATCH[2]}
+  fi
   case $prev in
     -o|--operators)
       # One name at a time; after a comma, the next one not named yet.

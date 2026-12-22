@@ -19,6 +19,7 @@
 # and "drops-out" answers the first request and fails to connect after that.
 # "send-fails" fails while sending the request, as curl does when the server
 # cuts the connection before it has taken the request.
+# "h2-resets" fails as curl does when an HTTP/2 server gives up on the request.
 # "peer-verify" exits with 51, as curl before 7.62 does when the server's
 # certificate fails verification.
 # "old-curl" exits with 2 at once, as curl before 7.21 does for --proto.
@@ -63,6 +64,10 @@ case "$url" in
   *send-fails*)
     echo "curl: (55) Send failure: Connection reset by peer" >&2
     finish 000 55
+    ;;
+  *h2-resets*)
+    echo "curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)" >&2
+    finish 000 92
     ;;
   *peer-verify*)
     echo "curl: (51) SSL: no alternative certificate subject name matches target host name" >&2

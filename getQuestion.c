@@ -25,14 +25,19 @@
 #define CURL_HTTP_ERROR 22
 /* What the child exits with when there is no curl to run, as a shell does. */
 #define CURL_NOT_RUN 127
+/* What the child exits with when it has no room for a descriptor it needs, as
+   curl then has none either. curl has no such status. */
+#define CHILD_NO_ROOM 126
 /* curl's exit status for a request that ran out of time. */
 #define CURL_TIMED_OUT 28
 /* curl's exit statuses for a URL it cannot fetch from: a scheme it does not
    know or may not follow, a URL it cannot parse, and a run of redirects past
-   --max-redirs. Asking again does not change any of them. */
+   --max-redirs. Asking again does not change any of them. The first is also
+   what an answer with no HTTP status line gets. */
 #define CURL_UNSUPPORTED_PROTOCOL 1
 #define CURL_BAD_URL 3
 #define CURL_COULDNT_RESOLVE_HOST 6
+#define CURL_COULDNT_CONNECT 7
 /* curl's exit status for a proxy, as http_proxy names it, whose host does not
    resolve. */
 #define CURL_COULDNT_RESOLVE_PROXY 5
@@ -40,6 +45,8 @@
    gives for --proto and --proto-redir. */
 #define CURL_FAILED_INIT 2
 #define CURL_TOO_MANY_REDIRECTS 47
+/* curl's exit status for an HTTP answer whose headers it cannot read. */
+#define CURL_WEIRD_REPLY 8
 /* curl's exit statuses for a TLS handshake that failed, and for a certificate
    that could not be checked. A peer certificate that fails verification has
    been 60 (CURL_CA_CHECK below) since curl 7.62.0, and was 51 before it, so
@@ -54,11 +61,15 @@
 #define CURL_ISSUER_CHECK 83
 #define CURL_SSL_CERT_STATUS 91
 /* curl's exit statuses for a connection that was dropped: before all of the
-   answer had come, before any of it had, and while sending or receiving. */
+   answer had come, before any of it had, and while sending or receiving. The
+   last two are for HTTP/2, which an https server is asked in when it can: an
+   error in the connection, and a request the server gave up on. */
 #define CURL_CUT_SHORT 18
 #define CURL_NO_REPLY 52
 #define CURL_SEND_FAILED 55
 #define CURL_RECEIVE_FAILED 56
+#define CURL_HTTP2 16
+#define CURL_HTTP2_STREAM 92
 /* What fetchText gives back for a response bigger than RESPONSE_MAX, and for
    one with a NUL byte in it, which is not text. */
 #define FETCH_TOO_BIG (-2)
@@ -68,7 +79,7 @@
 #define FETCH_NO_PROCESS (-4)
 
 /* Whether `url` is an http or https address, the only kind curl is asked to
-   fetch from, and so the kind a redirect may be followed to. */
+   fetch from. */
 static int isWebUrl(const char* url) {
   return !strncasecmp(url, "http://", 7) || !strncasecmp(url, "https://", 8);
 }
@@ -141,6 +152,14 @@ static int fetchText(const char* url, char** text, long* code) {
   int channel[2];
   if (pipe(channel)) return FETCH_NO_PROCESS;
 
+  /* A run started with SIGCHLD ignored keeps it so, and the system then throws
+     curl's exit status away before waitpid can read it. */
+  struct sigaction kept;
+  kept.sa_handler = SIG_DFL;
+  sigemptyset(&kept.sa_mask);
+  kept.sa_flags = 0;
+  sigaction(SIGCHLD, &kept, NULL);
+
   pid_t child = fork();
   if (child < 0) {
     close(channel[0]);
@@ -150,9 +169,11 @@ static int fetchText(const char* url, char** text, long* code) {
   if (child == 0) {
     /* With standard output closed, pipe() may have given it the read end, and
        the write end can be the standard input or error. Both ends are moved
-       out of the way before the standard descriptors are set up. */
-    int out = fcntl(channel[1], F_DUPFD, STDERR_FILENO + 1);
+       out of the way before the standard descriptors are set up. Without its
+       copy curl would write what the server sent to the terminal, unread. */
     close(channel[0]);
+    int out = fcntl(channel[1], F_DUPFD, STDERR_FILENO + 1);
+    if (out < 0) _exit(CHILD_NO_ROOM);
     close(channel[1]);
     int silence = open("/dev/null", O_RDONLY);
     if (silence >= 0 && silence != STDIN_FILENO) {
@@ -176,8 +197,10 @@ static int fetchText(const char* url, char** text, long* code) {
        one, with nothing to tell them apart. loadBatch does the trying again. A
        URL that has moved, as http:// does when a server wants https://, is
        followed a few times, to another web address and nowhere else. Only web
-       addresses are asked of at all: a file or any other scheme is refused. */
-    execlp("curl", "curl", "-q", "-sS", "--connect-timeout",
+       addresses are asked of at all: a file or any other scheme is refused.
+       -g has the URL taken as it is written: without it {a,b} and [1-3] in it
+       are patterns, each match a request of its own. */
+    execlp("curl", "curl", "-q", "-g", "-sS", "--connect-timeout",
            AS_TEXT(CONNECT_SECONDS), "--max-time", AS_TEXT(ANSWER_SECONDS),
            "--retry", "0", "-L", "--max-redirs", AS_TEXT(REDIRECTS_MAX),
            "--proto", "=http,https", "--proto-redir", "=http,https", "-w",
@@ -499,7 +522,22 @@ static int mayPass(int status, long code) {
     return code < 400 || code >= 500 || code == 408 || code == 429;
   return status == CURL_TIMED_OUT || status == CURL_CUT_SHORT ||
          status == CURL_NO_REPLY || status == CURL_SEND_FAILED ||
-         status == CURL_RECEIVE_FAILED;
+         status == CURL_RECEIVE_FAILED || status == CURL_HTTP2 ||
+         status == CURL_HTTP2_STREAM;
+}
+
+/* Waits `seconds` before a request is made again. sleep() would end at once
+   when the run is stopped and continued, and the server be asked again without
+   the wait. Returns 0 when Ctrl-C ended it, and 1 otherwise. */
+static int waitToRetry(double seconds) {
+  double until = monotonicSeconds() + seconds;
+  for (;;) {
+    if (inputInterrupted()) return 0;
+    double left = until - monotonicSeconds();
+    if (left <= 0) return 1;
+    /* In short slices, so that a Ctrl-C just before the wait ends it too. */
+    poll(NULL, 0, left < 0.1 ? (int)(left * 1000) + 1 : 100);
+  }
 }
 
 /* Fetches the next batch into quiz->batch. Returns 0, or a QUIZ_ code.
@@ -534,9 +572,9 @@ static int loadBatch(Quiz* quiz) {
       free(text);
     }
     if (mayPass(status, code)) {
-      /* The same request again, so batching stays on. A signal that ends the
+      /* The same request again, so batching stays on. A Ctrl-C that ends the
          wait is the person ending the run. */
-      if (retried || sleep(1)) break;
+      if (retried || !waitToRetry(1)) break;
       retried = 1;
     } else if (status == CURL_HTTP_ERROR && want > 1) {
       /* A 4xx is a server refusing `count`, which is not asked again: plain
@@ -549,11 +587,22 @@ static int loadBatch(Quiz* quiz) {
   }
   if (status == FETCH_TOO_BIG) return QUIZ_TOO_BIG;
   if (status == FETCH_NOT_TEXT) return QUIZ_NOT_QUESTIONS;
-  if (status == FETCH_NO_PROCESS) return QUIZ_NO_PROCESS;
+  if (status == FETCH_NO_PROCESS || status == CHILD_NO_ROOM)
+    return QUIZ_NO_PROCESS;
   if (status == CURL_NOT_RUN) return QUIZ_NO_CURL;
   if (status == CURL_TIMED_OUT) return QUIZ_TIMED_OUT;
-  if (status == CURL_UNSUPPORTED_PROTOCOL && isWebUrl(quiz->url))
+  /* A 3xx is the last answer curl got, so what failed is the address it was
+     sent on to, and not the one in SAMATH_API_URL. */
+  int redirected = code >= 300 && code < 400;
+  if (redirected && status == CURL_UNSUPPORTED_PROTOCOL)
     return QUIZ_REDIRECTED_AWAY;
+  if (redirected &&
+      (status == CURL_BAD_URL || status == CURL_COULDNT_RESOLVE_HOST ||
+       status == CURL_COULDNT_CONNECT))
+    return QUIZ_REDIRECTED_LOST;
+  if (status == CURL_WEIRD_REPLY ||
+      (status == CURL_UNSUPPORTED_PROTOCOL && isWebUrl(quiz->url)))
+    return QUIZ_NOT_HTTP;
   if (status == CURL_UNSUPPORTED_PROTOCOL || status == CURL_BAD_URL)
     return QUIZ_BAD_URL;
   if (status == CURL_TOO_MANY_REDIRECTS) return QUIZ_TOO_MANY_REDIRECTS;
@@ -569,7 +618,8 @@ static int loadBatch(Quiz* quiz) {
   if (status == CURL_HTTP_ERROR) return QUIZ_REFUSED;
   if (status == CURL_CUT_SHORT) return QUIZ_CUT_SHORT;
   if (status == CURL_NO_REPLY || status == CURL_SEND_FAILED ||
-      status == CURL_RECEIVE_FAILED)
+      status == CURL_RECEIVE_FAILED || status == CURL_HTTP2 ||
+      status == CURL_HTTP2_STREAM)
     return QUIZ_DROPPED;
   if (status) return QUIZ_UNREACHABLE;
 

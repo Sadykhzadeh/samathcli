@@ -8,6 +8,7 @@ import http.server
 import io
 import os
 import re
+import resource
 import select
 import shutil
 import signal
@@ -64,13 +65,19 @@ class Server(http.server.BaseHTTPRequestHandler):
     # used up. A status of 0 is a connection dropped with no answer at all.
     failures = []
     paths = []
+    times = []
     closed = []
+    # Where /to-target redirects to.
+    target = ""
+    # What /raw sends, with nothing added: no status line and no headers.
+    raw = b""
 
     def log_message(self, *args):
         pass
 
     def do_GET(self):
         Server.paths.append(self.path)
+        Server.times.append(time.time())
         if self.path.startswith("/loop"):
             self.send_response(302)
             self.send_header("Location", self.path)
@@ -82,6 +89,16 @@ class Server(http.server.BaseHTTPRequestHandler):
             self.send_header("Location", "file:///etc/passwd")
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        if self.path.startswith("/to-target"):
+            self.send_response(302)
+            self.send_header("Location", Server.target)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.path.startswith("/raw"):
+            self.wfile.write(Server.raw)
+            self.close_connection = True
             return
         if self.path.startswith("/moved"):
             # A server that has moved: http:// sent on to https:// is the
@@ -222,6 +239,24 @@ check("Is it running" not in done.stderr.decode(), "a reset is not a server that
 check("Is it running" not in err and "could not reach" not in err, "a dropped connection is not a server that is down: %r" % err)
 check(len(Server.paths) == 2, "a dropped connection is asked twice and no more: %r" % Server.paths)
 
+# The second try comes a second after the first however the wait between them
+# goes: a run stopped and continued meanwhile waits for what is left of it.
+Server.failures = [(500, b""), (500, b"")]
+Server.paths = []
+Server.times = []
+stopped = subprocess.Popen([BINARY, "1"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, env=child_env(SAMATH_API_URL=url), preexec_fn=own_signals)
+deadline = time.time() + 10
+while not Server.times and time.time() < deadline:
+    time.sleep(0.02)
+time.sleep(0.3)
+stopped.send_signal(signal.SIGTSTP)
+time.sleep(0.1)
+stopped.send_signal(signal.SIGCONT)
+stopped.wait(timeout=30)
+check(len(Server.times) == 2 and Server.times[1] - Server.times[0] > 0.9,
+      "a stop does not cut the wait before the second try short: %r" % Server.times)
+
 # A refusal that will not change is not asked again.
 status, out, err = run(["1"], failures=[404, 404])
 check(status == 4 and "answered with an error" in err, "a 404 is said so: %r" % err)
@@ -266,6 +301,15 @@ status, out, err = run(["3"])
 url = url_ok
 check(status == 0 and "3 of 3 right" in out, "a moved URL is followed: %r %r" % (out, err))
 check(Server.paths == ["/moved?c=true&count=3", "/gen?c=true&count=3"], "the redirect is followed once: %r" % Server.paths)
+
+# Braces and brackets in the URL are sent as they are written: as patterns, which
+# curl reads them as by default, they would make one request for each match.
+url_ok = url
+url = url + "&tag={a,b}&page=[1-3]"
+status, out, err = run(["2"])
+url = url_ok
+check(status == 0 and "2 of 2 right" in out, "a URL with braces and brackets: %r %r" % (out, err))
+check(Server.paths == ["/gen?c=true&tag={a,b}&page=[1-3]&count=2"], "braces and brackets are one request: %r" % Server.paths)
 
 # A URL curl cannot fetch from is blamed on the URL, not on a server that is
 # not running; a redirect that never ends is too, and is not asked again.
@@ -331,6 +375,32 @@ url = url_ok
 check(status == 4 and "redirected to an address that is not http or https" in err, "a redirect to a file is said so: %r" % err)
 check("not an address I can fetch from" not in err, "a redirect to a file is not blamed on SAMATH_API_URL: %r" % err)
 check(Server.paths == ["/to-file?c=true"], "a redirect to a file is not followed: %r" % Server.paths)
+
+# A redirect to an address that is not there is where the server sends the run
+# on to, not the address in SAMATH_API_URL, which answered.
+for what, target in (("a host that does not resolve", "http://no-such-host.invalid/gen"),
+                     ("a port nothing listens on", "http://127.0.0.1:1/gen"),
+                     ("what is not an address", "http://[zz/gen")):
+    Server.target = target
+    url_ok = url
+    url = url.replace("/gen", "/to-target")
+    status, out, err = run(["1"])
+    url = url_ok
+    check(status == 3 and "redirected to an address I could not reach" in err, "a redirect to %s is said so: %r %r" % (what, status, err))
+    check("Is it running" not in err and "in SAMATH_API_URL" not in err, "a redirect to %s is not blamed on SAMATH_API_URL: %r" % (what, err))
+
+# Something that answers but is no web server, as SSH on a mistyped port, and an
+# answer whose headers cannot be read, were not redirected and are not down.
+for what, reply in (("a banner of SSH", b"SSH-2.0-OpenSSH_9.2\r\n"),
+                    ("a header with no colon", b"HTTP/1.1 200 OK\r\nquestions\r\n\r\n1+1 2,3,4,5 2\n")):
+    Server.raw = reply
+    url_ok = url
+    url = url.replace("/gen", "/raw")
+    status, out, err = run(["1"])
+    url = url_ok
+    check(status == 4 and "not as a web server does" in err, "%s is said not to be HTTP: %r %r" % (what, status, err))
+    check("redirected" not in err and "Is it running" not in err, "%s is not blamed on a redirect: %r" % (what, err))
+    check(len(Server.paths) == 1, "%s is asked for once: %r" % (what, Server.paths))
 
 # A reply that stops part of the way through is a server that is there and
 # failing: it is asked again once, and then said to have stopped.
@@ -411,6 +481,14 @@ check(Server.paths == ["/gen?c=true&count=4"], "the request is a GET whatever th
 check(not os.path.exists(saved), "the curlrc's output file is not written")
 shutil.rmtree(home)
 
+# A program that ignores SIGCHLD starts samath with it ignored too, and how curl
+# ended still has to be known, or a server that is down has "answered".
+done = subprocess.run([BINARY, "1"], input=b"a", capture_output=True, timeout=60,
+                      env=child_env(SAMATH_API_URL="http://127.0.0.1:1/gen?c=true"),
+                      preexec_fn=lambda: signal.signal(signal.SIGCHLD, signal.SIG_IGN))
+check(done.returncode == 3 and "Is it running" in done.stderr.decode(),
+      "a server that is down, with SIGCHLD ignored: %r %r" % (done.returncode, done.stderr))
+
 # With standard output closed the questions are still fetched: the pipe that
 # curl writes to must not be given the descriptor that is closed. The result
 # then cannot be written, and the run says so.
@@ -422,6 +500,23 @@ err = done.stderr.decode()
 check(Server.paths == ["/gen?c=true&count=2"], "questions are fetched with standard output closed: %r" % Server.paths)
 check("could not reach" not in err, "closed standard output is not a server out of reach: %r" % err)
 check(done.returncode == 1 and "could not write the result" in err, "a result that cannot be written is said so: %r" % err)
+
+# With no more room for open files than the pipe takes, what curl writes still
+# goes into the pipe, and not to standard output as it came.
+Server.paths = []
+done = subprocess.run([BINARY, "1"], input=b"a", capture_output=True, env=child_env(SAMATH_API_URL=url), timeout=60,
+                      preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (5, 5)))
+check(b"000" not in done.stdout and b"200" not in done.stdout,
+      "curl does not write to the output of a run short of open files: %r" % done.stdout)
+
+# With no room for the pipe's copy either, curl is not started, and that is said.
+# AddressSanitizer cannot start like this: it opens files until one is past the
+# standard three, so a build with it would never reach main.
+if b"__asan_init" not in open(BINARY, "rb").read():
+    done = subprocess.run([BINARY, "1"], stderr=subprocess.PIPE, env=child_env(SAMATH_API_URL=url), timeout=60,
+                          preexec_fn=lambda: (os.close(0), os.close(1), resource.setrlimit(resource.RLIMIT_NOFILE, (3, 3))))
+    check(done.returncode == 1 and "could not start curl" in done.stderr.decode(),
+          "a run with no room for curl's output says so: %r %r" % (done.returncode, done.stderr))
 
 # A reply past 1 MB that then stops is said to be too big at once, not after
 # curl has waited out its time limit for the rest of it.

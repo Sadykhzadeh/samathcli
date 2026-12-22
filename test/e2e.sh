@@ -230,6 +230,13 @@ expect_err "SaMathAPI dropped the connection"
 case "$err" in *"could not reach"*) fail "blamed the server being down" ;; *) ok ;; esac
 
 input=$(right 3)
+run_at "http://api.test/h2-resets?c=true" "a request an HTTP/2 server gives up on is tried again and named" 3
+expect_status 3
+expect_requests 2
+expect_err "SaMathAPI dropped the connection"
+case "$err" in *"could not reach"*) fail "blamed the server being down" ;; *) ok ;; esac
+
+input=$(right 3)
 run_at "http://api.test/peer-verify?c=true" "a peer certificate that fails verification is a certificate problem" 3
 expect_status 3
 expect_requests 1
@@ -261,6 +268,15 @@ run_at "user:secret@api.test/down?next=http://x" "a scheme-less address loses it
 expect_status 3
 expect_err "could not reach SaMathAPI at api.test/down?next=http://x. Is it running"
 case "$err" in *secret*) fail "showed the password of a scheme-less address" ;; *) ok ;; esac
+
+# curl reads both of these as it reads the address with two slashes.
+for slashes in / ///; do
+  input=$(right 3)
+  run_at "http:${slashes}user:secret@api.test/down" "an address with $slashes after the scheme loses its password" 3
+  expect_status 3
+  expect_err "could not reach SaMathAPI at http:${slashes}api.test/down. Is it running"
+  expect_no_err "secret"
+done
 
 input=$(right 2)
 run_at "http://api.test/nul?c=true" "a reply with a NUL byte is not read past it" 2
@@ -1097,6 +1113,8 @@ if command -v bash >/dev/null 2>&1; then
   # After --operators= the words are split at the equals sign, as bash splits them.
   operators=$(complete_words --operators = add,su)
   if [ "$operators" = "add,subtract" ]; then ok; else name="completion"; fail "--operators=add,su completed to \"$operators\""; fi
+  operators=$(complete_words --operators =)
+  if [ "$operators" = "add subtract multiply divide" ]; then ok; else name="completion"; fail "--operators= completed to \"$operators\""; fi
   # Each name is given once, so one already in the list is not offered again.
   operators=$(complete_words -o add,)
   if [ "$operators" = "add,subtract add,multiply add,divide" ]; then ok; else name="completion"; fail "-o add, completed to \"$operators\""; fi
@@ -1104,6 +1122,14 @@ if command -v bash >/dev/null 2>&1; then
   if [ "$operators" = "-oadd,subtract" ]; then ok; else name="completion"; fail "-oadd,su completed to \"$operators\""; fi
   operators=$(complete_words -oadd,)
   if [ "$operators" = "-oadd,subtract -oadd,multiply -oadd,divide" ]; then ok; else name="completion"; fail "-oadd, completed to \"$operators\""; fi
+  # The same after switches joined to the -o, and no option is offered where
+  # the value of a joined -t goes.
+  operators=$(complete_words -po add,su)
+  if [ "$operators" = "add,subtract" ]; then ok; else name="completion"; fail "-po add,su completed to \"$operators\""; fi
+  operators=$(complete_words -pfoadd,su)
+  if [ "$operators" = "-pfoadd,subtract" ]; then ok; else name="completion"; fail "-pfoadd,su completed to \"$operators\""; fi
+  offered=$(complete_words -pt -)
+  if [ -z "$offered" ]; then ok; else name="completion"; fail "the value of -pt completed to \"$offered\""; fi
 fi
 
 echo "$passed checks passed, $failed failed"
