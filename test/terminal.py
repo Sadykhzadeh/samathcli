@@ -385,6 +385,22 @@ drain(fd)
 reap(shell)
 os.close(fd)
 
+# Without a time limit nothing is due to be written after fg but the prompt, which
+# is shown again all the same, and the next key answers the question.
+shell, fd = start_as_job(["2"])
+drain(fd)
+stop_job(fd, 2)
+os.write(fd, b"fg\n")
+resumed = collect(fd, 1)
+check("the prompt is shown again after fg without a time limit", resumed.count("Answer (A-D, Q to stop): ") == 1, repr(resumed[-300:]))
+os.write(fd, b"a")
+check("and the next key answers the question", "2/2" in drain(fd))
+os.write(fd, b"q")
+os.write(fd, b"exit\n")
+drain(fd)
+reap(shell)
+os.close(fd)
+
 # Ctrl-D stops the run. Sent only once the question is on the screen, as above:
 # a key typed while the first question is still being fetched is thrown away.
 pid, fd = start(["3"])
