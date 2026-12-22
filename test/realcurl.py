@@ -510,10 +510,13 @@ check(b"000" not in done.stdout and b"200" not in done.stdout,
       "curl does not write to the output of a run short of open files: %r" % done.stdout)
 
 # With no room for the pipe's copy either, curl is not started, and that is said.
-done = subprocess.run([BINARY, "1"], stderr=subprocess.PIPE, env=child_env(SAMATH_API_URL=url), timeout=60,
-                      preexec_fn=lambda: (os.close(0), os.close(1), resource.setrlimit(resource.RLIMIT_NOFILE, (3, 3))))
-check(done.returncode == 1 and "could not start curl" in done.stderr.decode(),
-      "a run with no room for curl's output says so: %r %r" % (done.returncode, done.stderr))
+# AddressSanitizer cannot start like this: it opens files until one is past the
+# standard three, so a build with it would never reach main.
+if b"__asan_init" not in open(BINARY, "rb").read():
+    done = subprocess.run([BINARY, "1"], stderr=subprocess.PIPE, env=child_env(SAMATH_API_URL=url), timeout=60,
+                          preexec_fn=lambda: (os.close(0), os.close(1), resource.setrlimit(resource.RLIMIT_NOFILE, (3, 3))))
+    check(done.returncode == 1 and "could not start curl" in done.stderr.decode(),
+          "a run with no room for curl's output says so: %r %r" % (done.returncode, done.stderr))
 
 # A reply past 1 MB that then stops is said to be too big at once, not after
 # curl has waited out its time limit for the rest of it.
