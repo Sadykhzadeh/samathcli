@@ -70,7 +70,7 @@ Question `n` of a run is the one the
 API gives for `seed + n - 1`, so the questions are the same however they were
 fetched. Past 4294967295 the seed wraps to 0, as the API's does, so
 `./samath -s 4294967295 3` asks for the seeds 4294967295, 0 and 1. The seed,
-the length, brackets, `-m`, `-o` and `-n` are passed on to
+the length, brackets, `-m`, `-o`, `-r`, `-n`, `-N` and `-w` are passed on to
 the API, which has to be a SaMathAPI that takes them; an older one ignores
 them. A combination that no question can be built from is refused by the API,
 and the run then says that it answered with an error, and what the API said
