@@ -420,6 +420,14 @@ check(Server.paths == ["/gen?c=true&count=4"], "the request is a GET whatever th
 check(not os.path.exists(saved), "the curlrc's output file is not written")
 shutil.rmtree(home)
 
+# A program that ignores SIGCHLD starts samath with it ignored too, and how curl
+# ended still has to be known, or a server that is down has "answered".
+done = subprocess.run([BINARY, "1"], input=b"a", capture_output=True, timeout=60,
+                      env=child_env(SAMATH_API_URL="http://127.0.0.1:1/gen?c=true"),
+                      preexec_fn=lambda: signal.signal(signal.SIGCHLD, signal.SIG_IGN))
+check(done.returncode == 3 and "Is it running" in done.stderr.decode(),
+      "a server that is down, with SIGCHLD ignored: %r %r" % (done.returncode, done.stderr))
+
 # With standard output closed the questions are still fetched: the pipe that
 # curl writes to must not be given the descriptor that is closed. The result
 # then cannot be written, and the run says so.

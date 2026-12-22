@@ -141,6 +141,14 @@ static int fetchText(const char* url, char** text, long* code) {
   int channel[2];
   if (pipe(channel)) return FETCH_NO_PROCESS;
 
+  /* A run started with SIGCHLD ignored keeps it so, and the system then throws
+     curl's exit status away before waitpid can read it. */
+  struct sigaction kept;
+  kept.sa_handler = SIG_DFL;
+  sigemptyset(&kept.sa_mask);
+  kept.sa_flags = 0;
+  sigaction(SIGCHLD, &kept, NULL);
+
   pid_t child = fork();
   if (child < 0) {
     close(channel[0]);
