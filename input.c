@@ -215,8 +215,9 @@ static int waitForInput(int waitMs) {
   return ready;
 }
 
-/* One byte of input, BYTE_END at the end of it or after Ctrl-C, or, when
-   `waitMs` is not negative and nothing came in that long, BYTE_NONE. */
+/* One byte of input, BYTE_END at the end of it or after Ctrl-C, or BYTE_NONE
+   when nothing came in `waitMs`, or, when that is negative, before the run was
+   stopped and continued. */
 static int readByte(int waitMs) {
   unsigned char byte;
   for (;;) {
@@ -226,7 +227,7 @@ static int readByte(int waitMs) {
        again and again. */
     if (interrupted || (ready < 0 && errno != EINTR)) return BYTE_END;
     if (ready <= 0) {
-      if (waitMs >= 0) return BYTE_NONE;
+      if (waitMs >= 0 || resumed) return BYTE_NONE;
       continue;
     }
     ssize_t got = read(STDIN_FILENO, &byte, 1);
@@ -281,6 +282,8 @@ int readChoice(double seconds, void (*tick)(int left, int resumed)) {
         if (tick) tick(left, continued);
       }
       waitMs = (int)((remaining - (double)(left - 1)) * 1000) + 1;
+    } else if (continued && tick) {
+      tick(0, 1);
     }
 
     int key = readByte(waitMs);
