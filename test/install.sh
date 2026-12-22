@@ -35,4 +35,16 @@ if [ -e "$spaced/bin/samath" ] || [ -e "$spaced/share/man/man1/samath.1" ] || [ 
   echo "make uninstall left files in a prefix with a space in it" >&2
   exit 1
 fi
+
+# A package is built with flags of its own, for the preprocessor and the linker
+# as well as the compiler. -B has make show the commands of what is built already.
+commands=$(make -s -n -B -C "$root" samath CPPFLAGS=-D_FORTIFY_SOURCE=2 LDFLAGS=-Wl,-z,now)
+if [ "$(printf '%s\n' "$commands" | grep -c -- '-D_FORTIFY_SOURCE=2 .*-c ')" != 8 ]; then
+  echo "make does not compile every file with CPPFLAGS" >&2
+  exit 1
+fi
+if ! printf '%s\n' "$commands" | grep -q -- '-Wl,-z,now .*-o samath'; then
+  echo "make does not link samath with LDFLAGS" >&2
+  exit 1
+fi
 echo "install: make install and make uninstall put back and take away all three files"

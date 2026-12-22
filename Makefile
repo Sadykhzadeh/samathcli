@@ -25,11 +25,11 @@ uninstall:
 	rm -f "$(DESTDIR)$(PREFIX)/bin/$(BIN)" "$(DESTDIR)$(MANDIR)/man1/$(BIN).1" "$(DESTDIR)$(COMPLETIONDIR)/$(BIN)"
 
 $(BIN): $(OBJ)
-	$(CC) $(CFLAGS) $(OBJ) -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJ) -o $@ $(LDLIBS)
 	@echo Done! I could build it! :3
 
 %.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 getQuestion.o: getQuestion.c getQuestion.h input.h options.h question.h
 checkAnswer.o: checkAnswer.c checkAnswer.h
@@ -51,7 +51,7 @@ check: $(BIN) $(UNIT)
 	@if command -v python3 >/dev/null 2>&1; then python3 test/terminal.py ./$(BIN) && python3 test/realcurl.py ./$(BIN); else echo "python3 not found: the terminal and server checks were skipped"; fi
 
 $(UNIT): test/unit.c $(LIB)
-	$(CC) $(CFLAGS) test/unit.c $(LIB) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) test/unit.c $(LIB) -o $@ $(LDLIBS)
 
 clean:
 	rm -f $(BIN) $(OBJ) $(UNIT)
