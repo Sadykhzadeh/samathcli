@@ -170,11 +170,13 @@ static void sayText(const char* text, size_t length) {
 static void sayArgument(const char* text) { sayText(text, strlen(text)); }
 
 /* Writes an address as it was given, but without a user name and password in
-   it, which have no business on a screen. */
+   it, which have no business on a screen. curl takes one slash or three after
+   the scheme as it takes two. */
 static void sayAddress(const char* url) {
   const char* authority = url;
-  const char* scheme = strstr(url, "://");
-  if (scheme && scheme < url + strcspn(url, "/?#")) authority = scheme + 3;
+  const char* scheme = strstr(url, ":/");
+  if (scheme && scheme < url + strcspn(url, "/?#"))
+    authority = scheme + 1 + strspn(scheme + 1, "/");
   const char* end = authority + strcspn(authority, "/?#");
   const char* at = NULL;
   for (const char* c = authority; c < end; c++)
