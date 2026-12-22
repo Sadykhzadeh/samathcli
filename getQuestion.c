@@ -37,6 +37,7 @@
 #define CURL_UNSUPPORTED_PROTOCOL 1
 #define CURL_BAD_URL 3
 #define CURL_COULDNT_RESOLVE_HOST 6
+#define CURL_COULDNT_CONNECT 7
 /* curl's exit status for a proxy, as http_proxy names it, whose host does not
    resolve. */
 #define CURL_COULDNT_RESOLVE_PROXY 5
@@ -571,8 +572,15 @@ static int loadBatch(Quiz* quiz) {
     return QUIZ_NO_PROCESS;
   if (status == CURL_NOT_RUN) return QUIZ_NO_CURL;
   if (status == CURL_TIMED_OUT) return QUIZ_TIMED_OUT;
-  if (status == CURL_UNSUPPORTED_PROTOCOL && code >= 300 && code < 400)
+  /* A 3xx is the last answer curl got, so what failed is the address it was
+     sent on to, and not the one in SAMATH_API_URL. */
+  int redirected = code >= 300 && code < 400;
+  if (redirected && status == CURL_UNSUPPORTED_PROTOCOL)
     return QUIZ_REDIRECTED_AWAY;
+  if (redirected &&
+      (status == CURL_BAD_URL || status == CURL_COULDNT_RESOLVE_HOST ||
+       status == CURL_COULDNT_CONNECT))
+    return QUIZ_REDIRECTED_LOST;
   if (status == CURL_WEIRD_REPLY ||
       (status == CURL_UNSUPPORTED_PROTOCOL && isWebUrl(quiz->url)))
     return QUIZ_NOT_HTTP;

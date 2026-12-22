@@ -66,6 +66,8 @@ class Server(http.server.BaseHTTPRequestHandler):
     failures = []
     paths = []
     closed = []
+    # Where /to-target redirects to.
+    target = ""
     # What /raw sends, with nothing added: no status line and no headers.
     raw = b""
 
@@ -83,6 +85,12 @@ class Server(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/to-file"):
             self.send_response(302)
             self.send_header("Location", "file:///etc/passwd")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.path.startswith("/to-target"):
+            self.send_response(302)
+            self.send_header("Location", Server.target)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -347,6 +355,19 @@ url = url_ok
 check(status == 4 and "redirected to an address that is not http or https" in err, "a redirect to a file is said so: %r" % err)
 check("not an address I can fetch from" not in err, "a redirect to a file is not blamed on SAMATH_API_URL: %r" % err)
 check(Server.paths == ["/to-file?c=true"], "a redirect to a file is not followed: %r" % Server.paths)
+
+# A redirect to an address that is not there is where the server sends the run
+# on to, not the address in SAMATH_API_URL, which answered.
+for what, target in (("a host that does not resolve", "http://no-such-host.invalid/gen"),
+                     ("a port nothing listens on", "http://127.0.0.1:1/gen"),
+                     ("what is not an address", "http://[zz/gen")):
+    Server.target = target
+    url_ok = url
+    url = url.replace("/gen", "/to-target")
+    status, out, err = run(["1"])
+    url = url_ok
+    check(status == 3 and "redirected to an address I could not reach" in err, "a redirect to %s is said so: %r %r" % (what, status, err))
+    check("Is it running" not in err and "in SAMATH_API_URL" not in err, "a redirect to %s is not blamed on SAMATH_API_URL: %r" % (what, err))
 
 # Something that answers but is no web server, as SSH on a mistyped port, and an
 # answer whose headers cannot be read, were not redirected and are not down.

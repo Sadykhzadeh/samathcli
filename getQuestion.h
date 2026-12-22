@@ -108,6 +108,8 @@ void quizClose(Quiz* quiz);
                                    while its answer was received */
 #define QUIZ_NOT_HTTP (-17)     /* something answered, but not in HTTP that
                                    curl can read, as an SSH server does */
+#define QUIZ_REDIRECTED_LOST (-18) /* it redirected to an address that could
+                                      not be reached, or is not one */
 
 /* Hands out the next question. Returns 1 and fills `out`, 0 once all `total`
    have been handed out, and one of the QUIZ_ codes above otherwise.

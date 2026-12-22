@@ -66,6 +66,9 @@
 #define redirectedAway                                                    \
   "😔 SaMathAPI redirected to an address that is not http or https, which " \
   "is not followed. See SAMATH_API_URL.\n"
+#define redirectedLost                                                    \
+  "😔 SaMathAPI redirected to an address I could not reach: its host may be " \
+  "wrong, or nothing answers there. See SAMATH_API_URL.\n"
 #define notHttp                                                           \
   "😔 Something answered at SAMATH_API_URL, but not as a web server does. " \
   "Check the port in it. See SAMATH_API_URL.\n"
@@ -211,6 +214,8 @@ static const char* fetchFailure(int code) {
       return dropped;
     case QUIZ_REDIRECTED_AWAY:
       return redirectedAway;
+    case QUIZ_REDIRECTED_LOST:
+      return redirectedLost;
     case QUIZ_NOT_HTTP:
       return notHttp;
     case QUIZ_CURL_FAILED:
@@ -238,6 +243,7 @@ static int fetchStatus(int code) {
     case QUIZ_NO_PROXY:
     case QUIZ_CUT_SHORT:
     case QUIZ_DROPPED:
+    case QUIZ_REDIRECTED_LOST:
       return EXIT_NETWORK;
     case QUIZ_REFUSED:
     case QUIZ_NOT_QUESTIONS:
