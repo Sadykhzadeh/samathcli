@@ -32,7 +32,8 @@
 #define CURL_TIMED_OUT 28
 /* curl's exit statuses for a URL it cannot fetch from: a scheme it does not
    know or may not follow, a URL it cannot parse, and a run of redirects past
-   --max-redirs. Asking again does not change any of them. */
+   --max-redirs. Asking again does not change any of them. The first is also
+   what an answer with no HTTP status line gets. */
 #define CURL_UNSUPPORTED_PROTOCOL 1
 #define CURL_BAD_URL 3
 #define CURL_COULDNT_RESOLVE_HOST 6
@@ -43,6 +44,8 @@
    gives for --proto and --proto-redir. */
 #define CURL_FAILED_INIT 2
 #define CURL_TOO_MANY_REDIRECTS 47
+/* curl's exit status for an HTTP answer whose headers it cannot read. */
+#define CURL_WEIRD_REPLY 8
 /* curl's exit statuses for a TLS handshake that failed, and for a certificate
    that could not be checked. A peer certificate that fails verification has
    been 60 (CURL_CA_CHECK below) since curl 7.62.0, and was 51 before it, so
@@ -71,7 +74,7 @@
 #define FETCH_NO_PROCESS (-4)
 
 /* Whether `url` is an http or https address, the only kind curl is asked to
-   fetch from, and so the kind a redirect may be followed to. */
+   fetch from. */
 static int isWebUrl(const char* url) {
   return !strncasecmp(url, "http://", 7) || !strncasecmp(url, "https://", 8);
 }
@@ -568,8 +571,11 @@ static int loadBatch(Quiz* quiz) {
     return QUIZ_NO_PROCESS;
   if (status == CURL_NOT_RUN) return QUIZ_NO_CURL;
   if (status == CURL_TIMED_OUT) return QUIZ_TIMED_OUT;
-  if (status == CURL_UNSUPPORTED_PROTOCOL && isWebUrl(quiz->url))
+  if (status == CURL_UNSUPPORTED_PROTOCOL && code >= 300 && code < 400)
     return QUIZ_REDIRECTED_AWAY;
+  if (status == CURL_WEIRD_REPLY ||
+      (status == CURL_UNSUPPORTED_PROTOCOL && isWebUrl(quiz->url)))
+    return QUIZ_NOT_HTTP;
   if (status == CURL_UNSUPPORTED_PROTOCOL || status == CURL_BAD_URL)
     return QUIZ_BAD_URL;
   if (status == CURL_TOO_MANY_REDIRECTS) return QUIZ_TOO_MANY_REDIRECTS;

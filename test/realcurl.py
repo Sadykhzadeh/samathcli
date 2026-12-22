@@ -66,6 +66,8 @@ class Server(http.server.BaseHTTPRequestHandler):
     failures = []
     paths = []
     closed = []
+    # What /raw sends, with nothing added: no status line and no headers.
+    raw = b""
 
     def log_message(self, *args):
         pass
@@ -83,6 +85,10 @@ class Server(http.server.BaseHTTPRequestHandler):
             self.send_header("Location", "file:///etc/passwd")
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        if self.path.startswith("/raw"):
+            self.wfile.write(Server.raw)
+            self.close_connection = True
             return
         if self.path.startswith("/moved"):
             # A server that has moved: http:// sent on to https:// is the
@@ -341,6 +347,19 @@ url = url_ok
 check(status == 4 and "redirected to an address that is not http or https" in err, "a redirect to a file is said so: %r" % err)
 check("not an address I can fetch from" not in err, "a redirect to a file is not blamed on SAMATH_API_URL: %r" % err)
 check(Server.paths == ["/to-file?c=true"], "a redirect to a file is not followed: %r" % Server.paths)
+
+# Something that answers but is no web server, as SSH on a mistyped port, and an
+# answer whose headers cannot be read, were not redirected and are not down.
+for what, reply in (("a banner of SSH", b"SSH-2.0-OpenSSH_9.2\r\n"),
+                    ("a header with no colon", b"HTTP/1.1 200 OK\r\nquestions\r\n\r\n1+1 2,3,4,5 2\n")):
+    Server.raw = reply
+    url_ok = url
+    url = url.replace("/gen", "/raw")
+    status, out, err = run(["1"])
+    url = url_ok
+    check(status == 4 and "not as a web server does" in err, "%s is said not to be HTTP: %r %r" % (what, status, err))
+    check("redirected" not in err and "Is it running" not in err, "%s is not blamed on a redirect: %r" % (what, err))
+    check(len(Server.paths) == 1, "%s is asked for once: %r" % (what, Server.paths))
 
 # A reply that stops part of the way through is a server that is there and
 # failing: it is asked again once, and then said to have stopped.
