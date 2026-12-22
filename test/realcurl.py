@@ -267,6 +267,15 @@ url = url_ok
 check(status == 0 and "3 of 3 right" in out, "a moved URL is followed: %r %r" % (out, err))
 check(Server.paths == ["/moved?c=true&count=3", "/gen?c=true&count=3"], "the redirect is followed once: %r" % Server.paths)
 
+# Braces and brackets in the URL are sent as they are written: as patterns, which
+# curl reads them as by default, they would make one request for each match.
+url_ok = url
+url = url + "&tag={a,b}&page=[1-3]"
+status, out, err = run(["2"])
+url = url_ok
+check(status == 0 and "2 of 2 right" in out, "a URL with braces and brackets: %r %r" % (out, err))
+check(Server.paths == ["/gen?c=true&tag={a,b}&page=[1-3]&count=2"], "braces and brackets are one request: %r" % Server.paths)
+
 # A URL curl cannot fetch from is blamed on the URL, not on a server that is
 # not running; a redirect that never ends is too, and is not asked again.
 url_ok = url
