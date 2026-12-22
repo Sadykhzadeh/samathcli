@@ -65,6 +65,7 @@ class Server(http.server.BaseHTTPRequestHandler):
     # used up. A status of 0 is a connection dropped with no answer at all.
     failures = []
     paths = []
+    times = []
     closed = []
     # Where /to-target redirects to.
     target = ""
@@ -76,6 +77,7 @@ class Server(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         Server.paths.append(self.path)
+        Server.times.append(time.time())
         if self.path.startswith("/loop"):
             self.send_response(302)
             self.send_header("Location", self.path)
@@ -236,6 +238,24 @@ check(done.returncode == 3 and "dropped the connection" in done.stderr.decode(),
 check("Is it running" not in done.stderr.decode(), "a reset is not a server that is down: %r" % done.stderr)
 check("Is it running" not in err and "could not reach" not in err, "a dropped connection is not a server that is down: %r" % err)
 check(len(Server.paths) == 2, "a dropped connection is asked twice and no more: %r" % Server.paths)
+
+# The second try comes a second after the first however the wait between them
+# goes: a run stopped and continued meanwhile waits for what is left of it.
+Server.failures = [(500, b""), (500, b"")]
+Server.paths = []
+Server.times = []
+stopped = subprocess.Popen([BINARY, "1"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, env=child_env(SAMATH_API_URL=url), preexec_fn=own_signals)
+deadline = time.time() + 10
+while not Server.times and time.time() < deadline:
+    time.sleep(0.02)
+time.sleep(0.3)
+stopped.send_signal(signal.SIGTSTP)
+time.sleep(0.1)
+stopped.send_signal(signal.SIGCONT)
+stopped.wait(timeout=30)
+check(len(Server.times) == 2 and Server.times[1] - Server.times[0] > 0.9,
+      "a stop does not cut the wait before the second try short: %r" % Server.times)
 
 # A refusal that will not change is not asked again.
 status, out, err = run(["1"], failures=[404, 404])

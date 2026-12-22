@@ -526,6 +526,20 @@ static int mayPass(int status, long code) {
          status == CURL_HTTP2_STREAM;
 }
 
+/* Waits `seconds` before a request is made again. sleep() would end at once
+   when the run is stopped and continued, and the server be asked again without
+   the wait. Returns 0 when Ctrl-C ended it, and 1 otherwise. */
+static int waitToRetry(double seconds) {
+  double until = monotonicSeconds() + seconds;
+  for (;;) {
+    if (inputInterrupted()) return 0;
+    double left = until - monotonicSeconds();
+    if (left <= 0) return 1;
+    /* In short slices, so that a Ctrl-C just before the wait ends it too. */
+    poll(NULL, 0, left < 0.1 ? (int)(left * 1000) + 1 : 100);
+  }
+}
+
 /* Fetches the next batch into quiz->batch. Returns 0, or a QUIZ_ code.
 
    A request that fails in a way that may pass is made once more, a second
@@ -558,9 +572,9 @@ static int loadBatch(Quiz* quiz) {
       free(text);
     }
     if (mayPass(status, code)) {
-      /* The same request again, so batching stays on. A signal that ends the
+      /* The same request again, so batching stays on. A Ctrl-C that ends the
          wait is the person ending the run. */
-      if (retried || sleep(1)) break;
+      if (retried || !waitToRetry(1)) break;
       retried = 1;
     } else if (status == CURL_HTTP_ERROR && want > 1) {
       /* A 4xx is a server refusing `count`, which is not asked again: plain
