@@ -25,6 +25,9 @@
 #define CURL_HTTP_ERROR 22
 /* What the child exits with when there is no curl to run, as a shell does. */
 #define CURL_NOT_RUN 127
+/* What the child exits with when it has no room for a descriptor it needs, as
+   curl then has none either. curl has no such status. */
+#define CHILD_NO_ROOM 126
 /* curl's exit status for a request that ran out of time. */
 #define CURL_TIMED_OUT 28
 /* curl's exit statuses for a URL it cannot fetch from: a scheme it does not
@@ -158,9 +161,11 @@ static int fetchText(const char* url, char** text, long* code) {
   if (child == 0) {
     /* With standard output closed, pipe() may have given it the read end, and
        the write end can be the standard input or error. Both ends are moved
-       out of the way before the standard descriptors are set up. */
-    int out = fcntl(channel[1], F_DUPFD, STDERR_FILENO + 1);
+       out of the way before the standard descriptors are set up. Without its
+       copy curl would write what the server sent to the terminal, unread. */
     close(channel[0]);
+    int out = fcntl(channel[1], F_DUPFD, STDERR_FILENO + 1);
+    if (out < 0) _exit(CHILD_NO_ROOM);
     close(channel[1]);
     int silence = open("/dev/null", O_RDONLY);
     if (silence >= 0 && silence != STDIN_FILENO) {
@@ -559,7 +564,8 @@ static int loadBatch(Quiz* quiz) {
   }
   if (status == FETCH_TOO_BIG) return QUIZ_TOO_BIG;
   if (status == FETCH_NOT_TEXT) return QUIZ_NOT_QUESTIONS;
-  if (status == FETCH_NO_PROCESS) return QUIZ_NO_PROCESS;
+  if (status == FETCH_NO_PROCESS || status == CHILD_NO_ROOM)
+    return QUIZ_NO_PROCESS;
   if (status == CURL_NOT_RUN) return QUIZ_NO_CURL;
   if (status == CURL_TIMED_OUT) return QUIZ_TIMED_OUT;
   if (status == CURL_UNSUPPORTED_PROTOCOL && isWebUrl(quiz->url))

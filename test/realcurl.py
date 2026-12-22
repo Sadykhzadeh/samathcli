@@ -8,6 +8,7 @@ import http.server
 import io
 import os
 import re
+import resource
 import select
 import shutil
 import signal
@@ -439,6 +440,20 @@ err = done.stderr.decode()
 check(Server.paths == ["/gen?c=true&count=2"], "questions are fetched with standard output closed: %r" % Server.paths)
 check("could not reach" not in err, "closed standard output is not a server out of reach: %r" % err)
 check(done.returncode == 1 and "could not write the result" in err, "a result that cannot be written is said so: %r" % err)
+
+# With no more room for open files than the pipe takes, what curl writes still
+# goes into the pipe, and not to standard output as it came.
+Server.paths = []
+done = subprocess.run([BINARY, "1"], input=b"a", capture_output=True, env=child_env(SAMATH_API_URL=url), timeout=60,
+                      preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (5, 5)))
+check(b"000" not in done.stdout and b"200" not in done.stdout,
+      "curl does not write to the output of a run short of open files: %r" % done.stdout)
+
+# With no room for the pipe's copy either, curl is not started, and that is said.
+done = subprocess.run([BINARY, "1"], stderr=subprocess.PIPE, env=child_env(SAMATH_API_URL=url), timeout=60,
+                      preexec_fn=lambda: (os.close(0), os.close(1), resource.setrlimit(resource.RLIMIT_NOFILE, (3, 3))))
+check(done.returncode == 1 and "could not start curl" in done.stderr.decode(),
+      "a run with no room for curl's output says so: %r %r" % (done.returncode, done.stderr))
 
 # A reply past 1 MB that then stops is said to be too big at once, not after
 # curl has waited out its time limit for the rest of it.
