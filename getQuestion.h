@@ -60,6 +60,10 @@ typedef struct {
   unsigned long long* seen;
   size_t seenRoom;  /* slots in `seen`, a power of two, or 0 */
   size_t seenCount;
+  /* The variable that names the proxy a request that failed went through, as
+     what failed may be the proxy, or NULL when it went through none or the
+     refusal is SaMathAPI's own. */
+  const char* proxy;
   /* What the server said when it refused a request, as one line of text, or
      "" when it said nothing. */
   char said[REFUSAL_MAX];
@@ -136,5 +140,10 @@ int urlWithQuery(const char* url, const char* query, char* out,
    of the URL as it was. Returns 0 when the result does not fit in `capacity`. */
 int urlWithoutParameter(const char* url, const char* name, char* out,
                         size_t capacity);
+
+/* The name of the environment variable whose proxy curl sends a request for
+   `url` through, or NULL when it asks the host itself, as it does for one that
+   no_proxy names. A network in no_proxy, as 10.0.0.0/8, is not looked at. */
+const char* urlProxy(const char* url);
 
 #endif
