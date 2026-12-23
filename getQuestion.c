@@ -141,6 +141,63 @@ int urlWithoutParameter(const char* url, const char* name, char* out,
   return appendBytes(out, capacity, &used, url + length, strlen(url + length));
 }
 
+/* The first of the variables `names`, up to a NULL, that is set to something. */
+static const char* setVariable(const char* const* names) {
+  for (; *names; names++) {
+    const char* value = getenv(*names);
+    if (value && *value) return *names;
+  }
+  return NULL;
+}
+
+/* Whether `list`, as no_proxy has it, names the host: a "*" alone is every
+   host, and a name covers the hosts under it, with a dot before it or not. */
+static int hostListed(const char* list, const char* host, size_t length) {
+  if (!strcmp(list, "*")) return 1;
+  while (*list) {
+    list += strspn(list, ", ");
+    if (*list == '.') list++;
+    size_t size = strcspn(list, ", ");
+    if (size && size <= length &&
+        !strncasecmp(host + length - size, list, size) &&
+        (size == length || host[length - size - 1] == '.'))
+      return 1;
+    list += size;
+  }
+  return 0;
+}
+
+const char* urlProxy(const char* url) {
+  /* curl does not read HTTP_PROXY: a web server sets that from a header. */
+  static const char* const plain[] = {"http_proxy", "all_proxy", "ALL_PROXY",
+                                      NULL};
+  static const char* const secure[] = {"https_proxy", "HTTPS_PROXY",
+                                       "all_proxy", "ALL_PROXY", NULL};
+  static const char* const without[] = {"no_proxy", "NO_PROXY", NULL};
+  const char* proxy =
+      setVariable(strncasecmp(url, "https:", 6) ? plain : secure);
+  const char* direct = setVariable(without);
+  if (!proxy || !direct) return proxy;
+
+  const char* host = url;
+  if (isWebUrl(url)) host += strcspn(url, ":") + 3;
+  size_t length = strcspn(host, "/?#");
+  for (size_t i = length; i > 0; i--) {
+    if (host[i - 1] != '@') continue;
+    host += i;
+    length -= i;
+    break;
+  }
+  if (*host == '[') {
+    host++;
+    length = strcspn(host, "]");
+  } else {
+    size_t named = strcspn(host, ":");
+    if (named < length) length = named;
+  }
+  return hostListed(getenv(direct), host, length) ? NULL : proxy;
+}
+
 /* Runs curl on `url` and collects what it prints. Returns curl's exit status,
    FETCH_TOO_BIG, FETCH_NOT_TEXT, FETCH_NO_PROCESS, or 0 when `*text` holds the
    response (the caller frees it). `*code` is the HTTP status curl got, 0 when
@@ -393,6 +450,7 @@ void quizOpen(Quiz* quiz, const Options* options) {
   quiz->seen = NULL;
   quiz->seenRoom = 0;
   quiz->seenCount = 0;
+  quiz->proxy = NULL;
   quiz->said[0] = '\0';
 }
 
@@ -585,6 +643,8 @@ static int loadBatch(Quiz* quiz) {
       break;
     }
   }
+  /* A 400 is SaMathAPI turning down what was asked for, so it was reached. */
+  quiz->proxy = code == 400 ? NULL : urlProxy(quiz->url);
   if (status == FETCH_TOO_BIG) return QUIZ_TOO_BIG;
   if (status == FETCH_NOT_TEXT) return QUIZ_NOT_QUESTIONS;
   if (status == FETCH_NO_PROCESS || status == CHILD_NO_ROOM)

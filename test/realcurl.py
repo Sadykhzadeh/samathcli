@@ -366,6 +366,28 @@ check(status == 3 and "could not find the proxy" in err, "a proxy that does not 
 check("Is it running" not in err, "a proxy that does not resolve is not a server that is down: %r" % err)
 check(Server.paths == [], "a proxy that does not resolve is not sent to: %r" % Server.paths)
 
+# Any other failure behind a proxy can be the proxy's own, so the variable that
+# names it is said: one that is down, one that refuses the request, and one that
+# refuses the tunnel to an https server.
+here = "http://127.0.0.1:%d" % server.server_address[1]
+status, out, err = run(["1"], http_proxy="http://127.0.0.1:1")
+check(status == 3 and "goes through the proxy in http_proxy" in err, "a proxy that is down is named: %r" % err)
+check(Server.paths == [], "a proxy that is down is not gone round: %r" % Server.paths)
+status, out, err = run(["1"], failures=[(403, b"blocked")], all_proxy=here)
+check(status == 4 and "It said: blocked" in err and "goes through the proxy in all_proxy" in err, "a proxy that refuses the request is named: %r" % err)
+check(Server.paths == [url], "the request went to the proxy: %r" % Server.paths)
+url = "https://api.invalid/gen?c=true"
+status, out, err = run(["1"], https_proxy=here)
+url = url_ok
+check(status == 3 and "goes through the proxy in https_proxy" in err, "a proxy that refuses the tunnel is named: %r" % err)
+
+# A 400 is SaMathAPI's answer to what was asked for, and a host in no_proxy is
+# asked without the proxy, so neither is laid on the proxy.
+status, out, err = run(["1"], failures=[(400, b"no task")], http_proxy=here)
+check(status == 4 and "It said: no task" in err and "proxy" not in err, "a 400 is not laid on the proxy: %r" % err)
+status, out, err = run(["1"], failures=[(403, b"no")], http_proxy="http://127.0.0.1:1", no_proxy="localhost,127.0.0.1")
+check(status == 4 and Server.paths == ["/gen?c=true"] and "proxy" not in err, "a host in no_proxy has no proxy to name: %r %r" % (Server.paths, err))
+
 # A redirect to a file, or any other scheme that is not followed, is the
 # server's address that is wrong, not the one in SAMATH_API_URL, which is fine.
 url_ok = url

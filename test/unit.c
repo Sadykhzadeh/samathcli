@@ -4,6 +4,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "../checkAnswer.h"
@@ -1068,6 +1069,43 @@ static void urlLosesAParameter(void) {
   CHECK(!urlWithoutParameter("http://h/gen?x=1&c=true", "c", out, 16));
 }
 
+/* Sets the proxy variables to these alone; a NULL leaves one unset. */
+static void proxies(const char* http, const char* https, const char* all, const char* no) {
+  static const char* const names[] = {"http_proxy", "https_proxy", "HTTPS_PROXY",
+                                      "all_proxy", "ALL_PROXY", "no_proxy", "NO_PROXY"};
+  for (size_t i = 0; i < sizeof names / sizeof *names; i++) unsetenv(names[i]);
+  if (http) setenv("http_proxy", http, 1);
+  if (https) setenv("HTTPS_PROXY", https, 1);
+  if (all) setenv("all_proxy", all, 1);
+  if (no) setenv("no_proxy", no, 1);
+}
+
+static void namesTheProxyARequestGoesThrough(void) {
+  proxies(NULL, NULL, NULL, NULL);
+  CHECK(!urlProxy("http://h/gen"));
+  proxies("http://p:1", NULL, NULL, NULL);
+  CHECK_STR(urlProxy("http://h/gen"), "http_proxy");
+  CHECK_STR(urlProxy("h:3000/gen"), "http_proxy");
+  CHECK(!urlProxy("https://h/gen"));
+  proxies("", "http://p:1", "http://p:2", NULL);
+  CHECK_STR(urlProxy("http://h/gen"), "all_proxy");
+  CHECK_STR(urlProxy("HTTPS://h/gen"), "HTTPS_PROXY");
+
+  proxies("http://p:1", NULL, NULL, "localhost, .school.az,::1");
+  CHECK(!urlProxy("http://localhost:3000/gen?c=true"));
+  CHECK(!urlProxy("localhost:3000/gen"));
+  CHECK(!urlProxy("http://me:a@b@LocalHost/gen"));
+  CHECK(!urlProxy("http://school.az?c=true"));
+  CHECK(!urlProxy("http://api.school.az/gen"));
+  CHECK(!urlProxy("http://[::1]:3000/gen"));
+  CHECK_STR(urlProxy("http://myschool.az/gen"), "http_proxy");
+  CHECK_STR(urlProxy("http://h/localhost"), "http_proxy");
+  CHECK_STR(urlProxy("http://h/gen?at=@localhost"), "http_proxy");
+  proxies("http://p:1", NULL, NULL, "*");
+  CHECK(!urlProxy("http://h/gen"));
+  proxies(NULL, NULL, NULL, NULL);
+}
+
 static void keepsEveryMistakeInOrder(void) {
   Mistakes list = {NULL, 0, 0};
   Mistake m;
@@ -1254,6 +1292,7 @@ int main(void) {
   stopsAtWhatIsNotJSON();
   refusesDeepNesting();
   urlLosesAParameter();
+  namesTheProxyARequestGoesThrough();
   keepsEveryMistakeInOrder();
   keepsTheMistakesWhenTheListCannotGrow();
   aCtrlCBeforeTheWaitEndsIt();

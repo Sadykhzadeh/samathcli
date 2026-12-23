@@ -168,7 +168,7 @@ included, has the status of that signal: 130 for Ctrl-C.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `SAMATH_API_URL` | `http://localhost:3000/gen?c=true` | Where questions are fetched from, an `http://` or `https://` address; a file or another scheme is refused. The parameters samath passes on, such as `count` and `seed`, are added to its end, and with `-w` any `c` and `working` in it are replaced by `working=true`. `curl` is given the address and does not read its own configuration file (`~/.curlrc`), so nothing in it changes the request. |
-| `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` | none | The proxy `curl` sends the request through, and the hosts it does not use it for. A run behind a proxy that asks an API on the same machine needs `no_proxy=localhost`. |
+| `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` | none | The proxy `curl` sends the request through, and the hosts it does not use it for. A run behind a proxy that asks an API on the same machine needs `no_proxy=localhost`. When a request that goes through a proxy fails, the run names the variable, as the trouble may be the proxy's. |
 | `TERM` | as the terminal sets it | `dumb` writes the output as it is to a pipe, see [Answering](#answering). |
 
 ### How questions are fetched

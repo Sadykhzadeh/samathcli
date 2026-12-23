@@ -275,6 +275,14 @@ static void sayFetchFailure(int code, const Quiz* quiz) {
   }
   if (code == QUIZ_REFUSED && *quiz->said)
     fprintf(stderr, "   It said: %s\n", quiz->said);
+  /* A failure on this side has nothing to do with the proxy, and noProxy names
+     it already. */
+  if (quiz->proxy && fetchStatus(code) != 1 && code != QUIZ_NO_PROXY)
+    fprintf(stderr,
+            "   The request goes through the proxy in %s, so the trouble may "
+            "be there. To ask SaMathAPI without it, put its host in "
+            "no_proxy.\n",
+            quiz->proxy);
 }
 
 /* Output to a terminal that can clear the screen and move the cursor. One
